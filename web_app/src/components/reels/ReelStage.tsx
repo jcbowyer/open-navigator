@@ -19,7 +19,7 @@ import { TAB_ICON } from './map/tabIcons'
 import { clipPlayerUrl, useClipPlayer } from './useClipPlayer'
 
 const pill = 'inline-flex min-h-[44px] min-w-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold'
-const step = 'inline-flex min-h-[44px] items-center justify-center gap-1 rounded-full text-[15px] font-bold text-white md:gap-1.5'
+const step = 'inline-flex min-h-[44px] items-center justify-center gap-1 rounded-full text-sm font-bold text-white sm:text-[15px] md:gap-1.5'
 const quiet = 'bg-[#292524] hover:bg-[#44403c] disabled:cursor-default disabled:text-stone-400 disabled:hover:bg-[#292524]'
 const tag = 'line-clamp-1 rounded-full border border-teal-300/70 bg-stone-950 px-2.5 py-0.5 text-[13px] font-semibold text-teal-200'
 
@@ -194,7 +194,7 @@ export default function ReelStage({ reel, playing, following, position = null, c
               )
             })}
           </div>
-          <div className="grid grid-cols-[1fr_1fr_1fr_44px_1fr] gap-2 px-4 pt-2 md:grid-cols-4 [@media(max-height:720px)]:pb-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px_minmax(0,1fr)] gap-1.5 px-3 pt-2 sm:gap-2 sm:px-4 md:grid-cols-4 [@media(max-height:720px)]:pb-2">
             <button type="button" onClick={() => onAction('previous')} disabled={!canPrevious} aria-label="Prev: the clip before" className={`${step} ${quiet}`}>
               <ArrowLeft size={18} aria-hidden="true" />Prev
             </button>

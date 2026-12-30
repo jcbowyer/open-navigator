@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import {
+  applyDateZoomChange,
+  applyScopeChange,
   DATE_ZOOM_STEPS,
   dateWindow,
   describeDateWindow,
@@ -41,6 +43,18 @@ describe('reelDateZoom (#5718)', () => {
     expect(narrowDateZoom('90d')).toBe('30d')
     expect(narrowDateZoom('30d')).toBe('meeting')
     expect(narrowDateZoom('meeting')).toBe('meeting')
+  })
+
+  it('couples scope and date zoom reversibly when widening from or narrowing to one meeting', () => {
+    expect(applyScopeChange('town', 'meeting', true)).toEqual({ scope: 'town', dateZoom: '90d' })
+    expect(applyScopeChange('all', 'meeting', false)).toEqual({ scope: 'all', dateZoom: 'all' })
+    expect(applyScopeChange('all', '30d', true)).toEqual({ scope: 'all', dateZoom: '30d' })
+    expect(applyScopeChange('meeting', '90d', true)).toEqual({ scope: 'meeting', dateZoom: 'meeting' })
+
+    expect(applyDateZoomChange('30d', 'meeting', true)).toEqual({ scope: 'town', dateZoom: '30d' })
+    expect(applyDateZoomChange('30d', 'meeting', false)).toEqual({ scope: 'all', dateZoom: '30d' })
+    expect(applyDateZoomChange('180d', 'all', true)).toEqual({ scope: 'all', dateZoom: '180d' })
+    expect(applyDateZoomChange('meeting', 'town', true)).toEqual({ scope: 'meeting', dateZoom: 'meeting' })
   })
 
   it('describes active date windows clearly', () => {

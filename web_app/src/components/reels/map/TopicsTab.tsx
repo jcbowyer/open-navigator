@@ -48,16 +48,19 @@ export default function TopicsTab({
     queryFn: () => fetchReelsOverview(),
     staleTime: STALE,
     retry: 1,
+    enabled: themes.length > 0,
   })
 
-  if (themes.length === 0 && (overviewQuery.data?.themes.length ?? 0) === 0) {
+  // Keep single-meeting scope honest: never flip an unthemed meeting asynchronously into national topics.
+  if (themes.length === 0) {
     return <p className="text-[15px] text-stone-200">No topics are on record for this meeting’s clips.</p>
   }
 
-  const activeTheme = picked ?? initialFocus ?? overviewQuery.data?.themes[0]?.theme ?? null
+  const activeTheme = picked ?? initialFocus
   const inMeeting = activeTheme ? themes.find((t) => t.theme === activeTheme) : undefined
   const inOverview = activeTheme ? overviewQuery.data?.themes.find((t) => t.theme === activeTheme) : undefined
   const activeLabel = inMeeting?.label ?? (activeTheme ? themeLabel(activeTheme) ?? activeTheme : '')
+  const overviewReady = Boolean(overviewQuery.data)
 
   return (
     <>
@@ -65,32 +68,50 @@ export default function TopicsTab({
         meetingThemes={themes}
         scopeThemes={overviewQuery.data?.themes ?? []}
         cooccurrences={overviewQuery.data?.cooccurrences ?? []}
-        scopeLabel="This meeting & related topics"
+        scopeLabel={overviewReady ? 'This meeting · counts across all towns' : 'This meeting'}
         initialFocus={initialFocus}
         pickedTheme={activeTheme}
         onPickTheme={setPicked}
-        onChooseTheme={onChoose ? (theme) => onChoose({ kind: 'theme', value: theme }) : undefined}
+        onChooseTheme={onChoose && overviewReady ? (theme) => onChoose({ kind: 'theme', value: theme }) : undefined}
         loadingScope={overviewQuery.isPending}
       />
 
       {activeTheme && (
         <div className="mt-5">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-[15px] font-bold text-white">
-              {inMeeting ? `${activeLabel} in this meeting` : `${activeLabel} across other meetings`}
-            </h4>
-            {onChoose && inOverview && inOverview.moments > 1 && (
-              <PlayAll
-                count={inOverview.moments}
-                of={activeLabel}
-                onPress={() => onChoose({ kind: 'theme', value: activeTheme })}
-              />
-            )}
-          </div>
           {inMeeting ? (
-            <MomentList clips={inMeeting.moments} label={`Moments on ${activeLabel}`} note={null} {...row} />
+            <>
+              <h4 className="mb-2 text-[15px] font-bold text-white">
+                {activeLabel} in this meeting ({inMeeting.moments.length}{' '}
+                {inMeeting.moments.length === 1 ? 'clip' : 'clips'})
+              </h4>
+              <MomentList clips={inMeeting.moments} label={`Moments on ${activeLabel}`} note={null} {...row} />
+              {onChoose && inOverview && inOverview.moments > inMeeting.moments.length && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2c3a38] bg-[#16211f] px-3 py-2">
+                  <span className="text-xs font-semibold text-stone-300">
+                    More on {activeLabel} across all towns
+                  </span>
+                  <PlayAll
+                    count={inOverview.moments}
+                    of={`${activeLabel} across all towns`}
+                    onPress={() => onChoose({ kind: 'theme', value: activeTheme })}
+                  />
+                </div>
+              )}
+            </>
           ) : (
-            <RelatedThemeClips key={activeTheme} theme={activeTheme} label={activeLabel} {...row} />
+            <>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-[15px] font-bold text-white">{activeLabel} across all towns</h4>
+                {onChoose && inOverview && inOverview.moments > 1 && (
+                  <PlayAll
+                    count={inOverview.moments}
+                    of={`${activeLabel} across all towns`}
+                    onPress={() => onChoose({ kind: 'theme', value: activeTheme })}
+                  />
+                )}
+              </div>
+              <RelatedThemeClips key={activeTheme} theme={activeTheme} label={activeLabel} {...row} />
+            </>
           )}
         </div>
       )}

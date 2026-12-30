@@ -300,6 +300,7 @@ async def reels_overview(
                     cooc_rows = await conn.fetch(cooc_sql, *params)
                 except Exception as cooc_exc:  # noqa: BLE001 - optional graph enrichment degrades cleanly
                     logger.warning("reels topic map: co-occurrence query failed: {}", cooc_exc)
+                    span.set_attribute("reels.cooccurrences_degraded", True)
                     cooc_rows = []
         except Exception as exc:
             raise _unavailable(span, exc, "overview") from exc

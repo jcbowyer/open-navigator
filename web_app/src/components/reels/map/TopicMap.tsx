@@ -11,6 +11,8 @@ import { numbered } from '../../../utils/meetingTrack'
 import { CLIP_DATE, REELS_WIDE, reelFromClip, type Reel } from '../../../utils/reels'
 import { reelKey, type ReelChoice } from '../../../utils/reelChoice'
 import {
+  applyDateZoomChange,
+  applyScopeChange,
   DATE_ZOOM_LABEL,
   DATE_ZOOM_STEPS,
   dateWindow,
@@ -98,21 +100,15 @@ export default function TopicMap({ reel, tab, onTab, onClose, onPlay, onChoose, 
   const hasAnchorDate = isIsoDate(anchorDate)
 
   const selectScope = (next: MapScope) => {
-    setScope(next)
-    if (next === 'meeting') {
-      setDateZoom('meeting')
-    } else if (dateZoom === 'meeting') {
-      setDateZoom(hasAnchorDate ? '90d' : 'all')
-    }
+    const updated = applyScopeChange(next, dateZoom, hasAnchorDate)
+    setScope(updated.scope)
+    setDateZoom(updated.dateZoom)
   }
 
   const selectDateZoom = (next: DateZoom) => {
-    setDateZoom(next)
-    if (next === 'meeting') {
-      setScope('meeting')
-    } else if (scope === 'meeting') {
-      setScope(townId ? 'town' : 'all')
-    }
+    const updated = applyDateZoomChange(next, scope, Boolean(townId))
+    setScope(updated.scope)
+    setDateZoom(updated.dateZoom)
   }
 
   const isSingleMeeting = scope === 'meeting'
@@ -224,7 +220,7 @@ export default function TopicMap({ reel, tab, onTab, onClose, onPlay, onChoose, 
                 <Minus size={14} aria-hidden="true" />
                 Wider
               </button>
-              <div className="flex flex-1 gap-1 overflow-x-auto py-0.5 [scrollbar-width:none]">
+              <div className="flex basis-full gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] sm:basis-auto sm:flex-1">
                 {DATE_ZOOM_STEPS.map((step) => {
                   const active = dateZoom === step
                   return (

@@ -195,6 +195,7 @@ export default function AllTowns({
     return (
       <>
         <TopicMindMap
+          key={`${scope}|${placeFilter ?? ''}|${fromDate ?? ''}|${toDate ?? ''}`}
           meetingThemes={[]}
           scopeThemes={data.themes}
           cooccurrences={data.cooccurrences ?? []}

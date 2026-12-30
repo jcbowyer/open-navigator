@@ -7,9 +7,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { MeetingMap, Moment, ReelsOverview } from '../../../api/reelMap'
 import { reelFromClip } from '../../../utils/reels'
 import ReelStage from '../ReelStage'
+import { choiceFeed } from '../useReels'
 import AllTowns from './AllTowns'
 import TopicMap from './TopicMap'
 import TopicMindMap from './TopicMindMap'
+import TopicsTab from './TopicsTab'
 
 vi.mock('../../../api/reels', () => ({ fetchReels: vi.fn() }))
 vi.mock('../../../api/reelMap', () => ({ fetchMeetingMap: vi.fn(), fetchReelsOverview: vi.fn() }))
@@ -77,6 +79,29 @@ const wrap = (node: React.ReactNode, qc = new QueryClient()) =>
   )
 
 describe('Reels Scope + Date Zoom, Topic Graph v2, and 1-tap Share (#5718)', () => {
+  it('keeps choiceFeed queryKeys distinct across inPlace, fromDate, and toDate (#5103)', () => {
+    const allKey = choiceFeed({ kind: 'theme', value: 'Parks' }).queryKey
+    const townKey = choiceFeed({ kind: 'theme', value: 'Parks', inPlace: 'testville_0100001' }).queryKey
+    const datedKey = choiceFeed({
+      kind: 'theme',
+      value: 'Parks',
+      inPlace: 'testville_0100001',
+      fromDate: '2026-01-01',
+      toDate: '2026-03-31',
+    }).queryKey
+    const placeDatedKey = choiceFeed({
+      kind: 'place',
+      value: 'testville_0100001',
+      fromDate: '2026-01-01',
+      toDate: '2026-03-31',
+    }).queryKey
+    const placeAllKey = choiceFeed({ kind: 'place', value: 'testville_0100001' }).queryKey
+
+    expect(allKey).not.toEqual(townKey)
+    expect(townKey).not.toEqual(datedKey)
+    expect(placeDatedKey).not.toEqual(placeAllKey)
+  })
+
   it('renders 3-way geographic scope and reversible Date Zoom controls in TopicMap', () => {
     const qc = new QueryClient()
     qc.setQueryData(['reels', 'meeting-map', 5], mapData)
@@ -108,8 +133,8 @@ describe('Reels Scope + Date Zoom, Topic Graph v2, and 1-tap Share (#5718)', () 
     expect(html).toContain('All dates')
   })
 
-  it('renders Focus-and-Context TopicMindMap v2 with solid co-occurrence vs dashed family edges, Expand +, and search', () => {
-    const html = wrap(
+  it('renders TopicMindMap inside ChartFrame with conditional legend rows (no colour without data) and non-scaling edges', () => {
+    const bothHtml = wrap(
       <TopicMindMap
         meetingThemes={[]}
         scopeThemes={overview.themes}
@@ -122,16 +147,73 @@ describe('Reels Scope + Date Zoom, Topic Graph v2, and 1-tap Share (#5718)', () 
       />,
     )
 
-    expect(html).toContain('data-testid="topic-mind-map"')
-    expect(html).toContain('data-testid="topic-view-graph"')
-    expect(html).toContain('data-testid="topic-view-families"')
-    expect(html).toContain('data-testid="topic-graph-search"')
-    expect(html).toContain('data-testid="topic-graph-legend"')
-    expect(html).toContain('Solid line: appeared in the same meeting')
-    expect(html).toContain('Dashed line: related civic subject')
-    expect(html).toContain('3 shared meetings')
-    expect(html).toContain('Related civic subject')
-    expect(html).toContain('data-testid="expand-Transportation and Mobility"')
+    expect(bothHtml).toContain('data-chart-frame')
+    expect(bothHtml).toContain('vector-effect="non-scaling-stroke"')
+    expect(bothHtml).toContain('data-testid="topic-mind-map"')
+    expect(bothHtml).toContain('data-testid="topic-view-graph"')
+    expect(bothHtml).toContain('data-testid="topic-view-families"')
+    expect(bothHtml).toContain('data-testid="topic-graph-search"')
+    expect(bothHtml).toContain('Solid line: appeared in the same meeting')
+    expect(bothHtml).toContain('Dashed line: related civic subject')
+    expect(bothHtml).toContain('3 shared meetings')
+    expect(bothHtml).toContain('Related civic subject')
+    expect(bothHtml).toContain('data-testid="expand-Transportation and Mobility"')
+
+    // Only observed co-occurrence present -> dashed legend row must NOT render.
+    const observedOnlyHtml = wrap(
+      <TopicMindMap
+        meetingThemes={[]}
+        scopeThemes={[
+          { theme: 'Zoning and Land Use', moments: 20 },
+          { theme: 'Transportation and Mobility', moments: 12 },
+        ]}
+        cooccurrences={[{ a: 'Transportation and Mobility', b: 'Zoning and Land Use', meetings: 3 }]}
+        scopeLabel="Testville · ±90 days"
+        initialFocus="Zoning and Land Use"
+        pickedTheme="Zoning and Land Use"
+        onPickTheme={() => {}}
+      />,
+    )
+    expect(observedOnlyHtml).toContain('Solid line: appeared in the same meeting')
+    expect(observedOnlyHtml).not.toContain('Dashed line: related civic subject')
+
+    // Only civic family suggestion present -> solid legend row must NOT render.
+    const familyOnlyHtml = wrap(
+      <TopicMindMap
+        meetingThemes={[]}
+        scopeThemes={[
+          { theme: 'Zoning and Land Use', moments: 20 },
+          { theme: 'Housing Affordability', moments: 10 },
+        ]}
+        cooccurrences={[]}
+        scopeLabel="Testville · ±90 days"
+        initialFocus="Zoning and Land Use"
+        pickedTheme="Zoning and Land Use"
+        onPickTheme={() => {}}
+      />,
+    )
+    expect(familyOnlyHtml).not.toContain('Solid line: appeared in the same meeting')
+    expect(familyOnlyHtml).toContain('Dashed line: related civic subject')
+  })
+
+  it('keeps TopicsTab single-meeting counts and empty state strictly honest (#5103)', () => {
+    const emptyQc = new QueryClient()
+    emptyQc.setQueryData(['reels', 'overview'], overview)
+    const unthemed: MeetingMap = {
+      ...mapData,
+      moments: [m('u1', 10, { theme: null })],
+    }
+    const emptyHtml = wrap(<TopicsTab data={unthemed} currentId="u1" onPlay={() => {}} onChoose={() => {}} />, emptyQc)
+    expect(emptyHtml).toContain('No topics are on record for this meeting’s clips.')
+    expect(emptyHtml).not.toContain('data-testid="topic-mind-map"')
+
+    const loadedQc = new QueryClient()
+    loadedQc.setQueryData(['reels', 'overview'], overview)
+    const loadedHtml = wrap(<TopicsTab data={mapData} currentId="a" onPlay={() => {}} onChoose={() => {}} />, loadedQc)
+    expect(loadedHtml).toContain('This meeting · counts across all towns')
+    expect(loadedHtml).toContain('Zoning and land use in this meeting (1 clip)')
+    expect(loadedHtml).toContain('More on Zoning and land use across all towns')
+    expect(loadedHtml).toContain('Play all 20')
   })
 
   it('renders town-scoped and date-windowed AllTowns views honestly', () => {

@@ -1,5 +1,6 @@
 // Focus-and-context Topic Graph v2 for Reels (#5718):
-// - Radial focus graph with real observed same-meeting co-occurrences (solid lines) vs. civic subject-family suggestions (dashed lines)
+// - Radial focus graph inside ChartFrame (#1409) with real observed same-meeting co-occurrences (solid lines) vs.
+//   civic subject-family suggestions (dashed lines), omitting legend entries for absent edge types ("No colour without data")
 // - Split node actions: tap a topic to view/filter its clips; "Expand +" recenters the graph with a reversible "← Back" history stack
 // - Subject-families zoom-out grouped by canonical DECISION_TOPICS categories with real summed clip counts
 // - Inline multi-token topic search. Zero fabricated counts or edges.
@@ -16,12 +17,34 @@ import {
   type OverviewTheme,
   type TopicFamily,
 } from '../../../utils/topicMindMap'
+import ChartFrame from '../../chart/ChartFrame'
 import PlayAll from '../PlayAll'
+import { DARK_FRAME } from './mapColors'
 
 const modeBtn = (on: boolean) =>
   `inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold transition-colors motion-reduce:transition-none ${
     on ? 'bg-[#0f766e] text-white' : 'text-stone-200 hover:bg-[#1d2b29]'
   }`
+
+function GraphLegend({ observedCount, suggestedCount }: { observedCount: number; suggestedCount: number }) {
+  if (observedCount === 0 && suggestedCount === 0) return null
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-300" data-testid="topic-graph-legend">
+      {observedCount > 0 && (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-0.5 w-5 bg-teal-300" aria-hidden="true" />
+          Solid line: appeared in the same meeting
+        </span>
+      )}
+      {suggestedCount > 0 && (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-stone-400" aria-hidden="true" />
+          Dashed line: related civic subject
+        </span>
+      )}
+    </div>
+  )
+}
 
 export default function TopicMindMap({
   meetingThemes,
@@ -133,16 +156,17 @@ export default function TopicMindMap({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Find a topic or subject…"
             data-testid="topic-graph-search"
-            className="min-h-[44px] w-full rounded-full border border-[#3a4b48] bg-[#16211f] pl-9 pr-9 text-sm text-white placeholder:text-stone-400 focus:border-teal-300 focus:outline-none"
+            className="min-h-[44px] w-full rounded-full border border-[#3a4b48] bg-[#16211f] pl-9 pr-11 text-sm text-white placeholder:text-stone-400 focus:border-teal-300 focus:outline-none"
           />
           {searching && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear topic search"
-              className="absolute right-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-stone-300 hover:bg-[#29403c]"
+              data-testid="topic-graph-search-clear"
+              className="absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-stone-300 hover:bg-[#29403c]"
             >
-              <X size={15} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           )}
         </label>
@@ -241,7 +265,9 @@ export default function TopicMindMap({
                                 }`}
                               >
                                 <span className="truncate">{t.label}</span>
-                                <span className="shrink-0 tabular-nums text-teal-200">{t.count.toLocaleString()}</span>
+                                <span className={`shrink-0 tabular-nums ${active ? 'text-white' : 'text-teal-200'}`}>
+                                  {t.count.toLocaleString()}
+                                </span>
                               </button>
                               <button
                                 type="button"
@@ -264,20 +290,14 @@ export default function TopicMindMap({
           )}
         </div>
       ) : (
-        /* Focus-and-context radial topic graph */
+        /* Focus-and-context radial topic graph wrapped in ChartFrame (#1409) */
         <div className="space-y-3">
-          {/* Focus header + history controls */}
-          {graph.center && (
+          {/* History controls bar */}
+          {graph.center && (history.length > 0 || (focusOverride && initialFocus && focusOverride !== initialFocus)) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2c3a38] bg-[#131e1c] px-3 py-2">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">
-                  Focused topic · {scopeLabel}
-                </p>
-                <p className="truncate text-sm font-bold text-white" data-testid="topic-graph-center-label">
-                  {graph.center.label}{' '}
-                  <span className="font-normal text-stone-300">({familyLabel(graph.center.family)})</span>
-                </p>
-              </div>
+              <p className="min-w-0 truncate text-xs font-semibold text-stone-300" data-testid="topic-graph-center-label">
+                Focused: <span className="font-bold text-white">{graph.center.label}</span> ({familyLabel(graph.center.family)})
+              </p>
               <div className="flex flex-wrap items-center gap-1.5">
                 {history.length > 0 && (
                   <button
@@ -305,85 +325,81 @@ export default function TopicMindMap({
             </div>
           )}
 
-          {/* Radial canvas */}
           {graph.center ? (
-            <div className="relative mx-auto h-[290px] w-full max-w-[520px] overflow-hidden rounded-2xl border border-[#2c3a38] bg-[#0b1211]" data-testid="topic-graph-canvas">
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
-                {graph.edges.map((edge) => {
-                  const target = graph.nodes.find((n) => n.theme === edge.to)
-                  if (!target || !graph.center) return null
-                  const isObserved = edge.kind === 'cooccurrence'
-                  const strokeWidth = isObserved ? Math.min(1.6, 0.55 + edge.sharedMeetings * 0.22) : 0.45
+            <ChartFrame
+              title={`${graph.center.label} · ${scopeLabel}`}
+              titleAs="h3"
+              legend={<GraphLegend observedCount={graph.observedCount} suggestedCount={graph.suggestedCount} />}
+              {...DARK_FRAME}
+            >
+              <p className="mt-1 text-xs text-stone-300">
+                {familyLabel(graph.center.family)} · {graph.center.count.toLocaleString()} {graph.center.count === 1 ? 'clip' : 'clips'}
+              </p>
+              <div className="relative mx-auto my-3 h-[290px] w-full max-w-[520px] overflow-hidden rounded-2xl border border-[#2c3a38] bg-[#0b1211]" data-testid="topic-graph-canvas">
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
+                  {graph.edges.map((edge) => {
+                    const target = graph.nodes.find((n) => n.theme === edge.to)
+                    if (!target || !graph.center) return null
+                    const isObserved = edge.kind === 'cooccurrence'
+                    const strokeWidth = isObserved ? Math.min(4, 1.5 + edge.sharedMeetings * 0.6) : 1.5
+                    return (
+                      <line
+                        key={`${edge.from}->${edge.to}`}
+                        x1={graph.center.x}
+                        y1={graph.center.y}
+                        x2={target.x}
+                        y2={target.y}
+                        vectorEffect="non-scaling-stroke"
+                        stroke={isObserved ? '#2dd4bf' : '#78716c'}
+                        strokeOpacity={isObserved ? 0.7 : 0.55}
+                        strokeWidth={strokeWidth}
+                        strokeDasharray={isObserved ? undefined : '5 5'}
+                      />
+                    )
+                  })}
+                </svg>
+
+                {graph.nodes.map((node) => {
+                  const selected = node.theme === pickedTheme
+                  const cls = node.isCenter
+                    ? 'border-2 border-amber-300 bg-[#134e4a] text-white shadow-lg'
+                    : selected
+                      ? 'border-2 border-teal-300 bg-[#0f766e] text-white shadow-md'
+                      : node.edgeKind === 'cooccurrence'
+                        ? 'border border-teal-300/70 bg-[#162725] text-teal-100 hover:bg-[#1e3734]'
+                        : 'border border-dashed border-stone-400/70 bg-[#171d1c] text-stone-200 hover:bg-[#232c2a]'
                   return (
-                    <line
-                      key={`${edge.from}->${edge.to}`}
-                      x1={graph.center.x}
-                      y1={graph.center.y}
-                      x2={target.x}
-                      y2={target.y}
-                      stroke={isObserved ? '#2dd4bf' : '#78716c'}
-                      strokeOpacity={isObserved ? 0.7 : 0.55}
-                      strokeWidth={strokeWidth}
-                      strokeDasharray={isObserved ? undefined : '2 2'}
-                    />
+                    <button
+                      key={node.theme}
+                      type="button"
+                      onClick={() => onPickTheme(node.theme)}
+                      aria-pressed={selected}
+                      aria-label={`${node.label}, ${node.count} ${node.count === 1 ? 'clip' : 'clips'}${
+                        node.sharedMeetings > 0
+                          ? `, ${node.sharedMeetings} shared ${node.sharedMeetings === 1 ? 'meeting' : 'meetings'}`
+                          : node.edgeKind === 'family'
+                            ? ', related civic subject'
+                            : ''
+                      }`}
+                      style={{
+                        left: `${node.x}%`,
+                        top: `${node.y}%`,
+                        width: `${node.size}px`,
+                        height: `${node.size}px`,
+                      }}
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center justify-center rounded-full p-1 text-center leading-tight transition-transform motion-reduce:transition-none ${cls}`}
+                    >
+                      <span className="line-clamp-2 max-w-[92%] text-[11px] font-bold">{node.label}</span>
+                      <span className="mt-0.5 text-[10px] font-bold tabular-nums opacity-90">{node.count.toLocaleString()}</span>
+                    </button>
                   )
                 })}
-              </svg>
-
-              {graph.nodes.map((node) => {
-                const selected = node.theme === pickedTheme
-                const cls = node.isCenter
-                  ? 'border-2 border-amber-300 bg-[#134e4a] text-white shadow-lg'
-                  : selected
-                    ? 'border-2 border-teal-300 bg-[#0f766e] text-white shadow-md'
-                    : node.edgeKind === 'cooccurrence'
-                      ? 'border border-teal-300/70 bg-[#162725] text-teal-100 hover:bg-[#1e3734]'
-                      : 'border border-dashed border-stone-400/70 bg-[#171d1c] text-stone-200 hover:bg-[#232c2a]'
-                return (
-                  <button
-                    key={node.theme}
-                    type="button"
-                    onClick={() => onPickTheme(node.theme)}
-                    aria-pressed={selected}
-                    aria-label={`${node.label}, ${node.count} ${node.count === 1 ? 'clip' : 'clips'}${
-                      node.sharedMeetings > 0
-                        ? `, ${node.sharedMeetings} shared ${node.sharedMeetings === 1 ? 'meeting' : 'meetings'}`
-                        : node.edgeKind === 'family'
-                          ? ', related civic subject'
-                          : ''
-                    }`}
-                    style={{
-                      left: `${node.x}%`,
-                      top: `${node.y}%`,
-                      width: `${node.size}px`,
-                      height: `${node.size}px`,
-                    }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center justify-center rounded-full p-1 text-center leading-tight transition-transform motion-reduce:transition-none ${cls}`}
-                  >
-                    <span className="line-clamp-2 max-w-[92%] text-[11px] font-bold">{node.label}</span>
-                    <span className="mt-0.5 text-[10px] font-bold tabular-nums opacity-90">{node.count.toLocaleString()}</span>
-                  </button>
-                )
-              })}
-            </div>
+              </div>
+            </ChartFrame>
           ) : (
             <p className="rounded-xl border border-[#2c3a38] bg-[#131e1c] p-4 text-sm text-stone-300">
               {loadingScope ? 'Loading topics…' : 'No topics on record in this window.'}
             </p>
-          )}
-
-          {/* Honest edge legend */}
-          {neighbors.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-300" data-testid="topic-graph-legend">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-0.5 w-5 bg-teal-300" aria-hidden="true" />
-                Solid line: appeared in the same meeting
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-stone-400" aria-hidden="true" />
-                Dashed line: related civic subject
-              </span>
-            </div>
           )}
 
           {/* Split-action connected topics list (tap topic to filter; Expand + to recenter graph) */}

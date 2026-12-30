@@ -91,6 +91,20 @@ def test_the_list_and_the_topic_map_count_the_same_clips() -> None:
         assert count_sql.removeprefix("SELECT count(*) ") in items_sql
     assert reels.THEME_JOIN in reels._queries(None, None, "Parks")[0] and reels.THEME_JOIN in reel_map._THEMES_SQL
 
+    # #5103, #5718: filtered overview totals and themes use the exact same place + date predicates as GET /api/reels.
+    f_from, f_to = date(2026, 1, 1), date(2026, 3, 31)
+    ov_total, ov_themes, ov_towns, ov_cooc, ov_params = reel_map._overview_queries(
+        place="a_1", from_date=f_from, to_date=f_to
+    )
+    feed_count, _, feed_params = reels._queries(None, "a_1", from_date=f_from, to_date=f_to)
+    assert ov_total == feed_count
+    assert ov_params == feed_params == ["a_1", f_from, f_to]
+    for sql in (ov_themes, ov_towns, ov_cooc):
+        assert "c.jurisdiction_id = $1::text" in sql
+        assert "c.meeting_date >= $2::date" in sql
+        assert "c.meeting_date <= $3::date" in sql
+        assert SAFE in sql
+
 
 # --- search ---------------------------------------------------------------------------------------------------------
 

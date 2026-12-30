@@ -67,6 +67,32 @@ export function narrowDateZoom(current: DateZoom): DateZoom {
   return idx > 0 ? DATE_ZOOM_STEPS[idx - 1]! : current
 }
 
+/** Transition (scope, dateZoom) when the reader picks a new geographic scope (#5718). */
+export function applyScopeChange(
+  nextScope: MapScope,
+  currentZoom: DateZoom,
+  hasAnchorDate: boolean,
+): { scope: MapScope; dateZoom: DateZoom } {
+  if (nextScope === 'meeting') return { scope: 'meeting', dateZoom: 'meeting' }
+  return {
+    scope: nextScope,
+    dateZoom: currentZoom === 'meeting' ? (hasAnchorDate ? '90d' : 'all') : currentZoom,
+  }
+}
+
+/** Transition (scope, dateZoom) when the reader widens or narrows Date Zoom (#5718). */
+export function applyDateZoomChange(
+  nextZoom: DateZoom,
+  currentScope: MapScope,
+  hasTown: boolean,
+): { scope: MapScope; dateZoom: DateZoom } {
+  if (nextZoom === 'meeting') return { scope: 'meeting', dateZoom: 'meeting' }
+  return {
+    scope: currentScope === 'meeting' ? (hasTown ? 'town' : 'all') : currentScope,
+    dateZoom: nextZoom,
+  }
+}
+
 /** Human-readable description of the active date window. */
 export function describeDateWindow(anchorDate: string | null | undefined, zoom: DateZoom): string {
   if (zoom === 'all' || !isIsoDate(anchorDate)) return 'All dates'

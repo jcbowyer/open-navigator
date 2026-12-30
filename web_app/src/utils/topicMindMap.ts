@@ -7,8 +7,6 @@ import type { ThemePair } from '../api/reelMap'
 import { themeLabel } from '../lib/themeLabel'
 import { bubbleSize, type ThemeMoments } from './reelMap'
 
-export type TopicGraphMode = 'meeting' | 'related' | 'families'
-
 export type TopicFamily =
   | 'housing-and-zoning'
   | 'public-safety'
@@ -38,7 +36,8 @@ export const FAMILY_LABELS: Record<TopicFamily, string> = {
   'how-government-runs': 'How government runs',
 }
 
-// Canonical keyword rules aligned with api/decision_topics.py (#5566), ordered by precedence.
+// Canonical keyword rules aligned with api/decision_topics.py (#5566), ordered by precedence,
+// with a small superset (streets/roads, data center/broadband) for common AI theme wordings.
 const FAMILY_RULES: readonly { family: TopicFamily; words: RegExp }[] = [
   {
     family: 'housing-and-zoning',

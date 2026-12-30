@@ -1,6 +1,6 @@
-"""Ready-to-play clips for the Reels page (#5432, #5580).
+"""Ready-to-play clips for the Reels page (#5432, #5580, #5718).
 
-``GET /api/reels?topic=&place=&theme=&state=&meeting=&q=&block=&block_group=&tract=&fallback=&limit=&offset=``
+``GET /api/reels?topic=&place=&theme=&state=&meeting=&q=&block=&block_group=&tract=&fallback=&from_date=&to_date=&limit=&offset=``
 
 Reads ``public.decision_clip`` (one row per decision with a playable YouTube moment), ``public.decision_clip_topic``
 when a topic is asked, and ``public.meeting_place_tract`` when a Census block (15 digits), block group (12 digits), or
