@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choiceKey, choiceLabel, choiceQuery, clipCount, LIST_START, markWords, placeIn, playAllLabel, readChoice, reelKey, reelWheel, WHEEL_COOLDOWN_MS, WHEEL_MIN_DELTA } from './reelChoice'
+import { choiceKey, choiceLabel, choiceQuery, clipCount, LIST_START, markWords, placeIn, playAllLabel, readChoice, reelKey, reelWheel, WHEEL_COOLDOWN_MS, WHEEL_INERTIA_GAP_MS, WHEEL_MIN_DELTA, WHEEL_START, type WheelState } from './reelChoice'
 
 const read = (search: string) => readChoice(new URLSearchParams(search))
 
@@ -100,11 +100,20 @@ describe('the keys (#5589)', () => {
     expect(press('ArrowDown', 'main', { repeat: true })).toBe('next')
     expect(press('PageDown', 'main', { repeat: true })).toBe('next')
   })
+  it('leaves arrows and Page Up/Down to a focused MeetingPanel, menu, or listbox (#5643)', () => {
+    for (const box of ['[data-testid="meeting-panel"]', '[data-testid="panel-list"]', '[role="listbox"]', '[role="menu"]', '.sh-dd-menu']) {
+      for (const key of ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ']) expect(press(key, box)).toBeNull()
+    }
+  })
 })
 
 describe('desktop wheel scroll (#5643)', () => {
   const on = (tag: string) => ({ closest: (selector: string) => (selector.split(', ').some((s) => s === tag) ? {} : null) })
-  const spin = (over: Partial<{ deltaX: number; deltaY: number; deltaMode: number; ctrlKey: boolean; metaKey: boolean; tag: string }> = {}, last = 0, now = 1000) =>
+  const spin = (
+    over: Partial<{ deltaX: number; deltaY: number; deltaMode: number; ctrlKey: boolean; metaKey: boolean; tag: string }> = {},
+    state: WheelState = WHEEL_START,
+    now = 1000,
+  ) =>
     reelWheel(
       {
         deltaX: over.deltaX ?? 0,
@@ -114,30 +123,66 @@ describe('desktop wheel scroll (#5643)', () => {
         metaKey: over.metaKey ?? false,
         target: on(over.tag ?? 'main'),
       },
-      last,
+      state,
       now,
     )
 
   it('steps next on scroll down and previous on scroll up, including line-mode wheels', () => {
-    expect(spin({ deltaY: WHEEL_MIN_DELTA })).toBe('next')
-    expect(spin({ deltaY: -WHEEL_MIN_DELTA })).toBe('previous')
-    expect(spin({ deltaY: 1, deltaMode: 1 })).toBe('next')
-    expect(spin({ deltaY: -1, deltaMode: 1 })).toBe('previous')
+    expect(spin({ deltaY: WHEEL_MIN_DELTA }).action).toBe('next')
+    expect(spin({ deltaY: -WHEEL_MIN_DELTA }).action).toBe('previous')
+    expect(spin({ deltaY: 1, deltaMode: 1 }).action).toBe('next')
+    expect(spin({ deltaY: -1, deltaMode: 1 }).action).toBe('previous')
   })
 
-  it('absorbs small jitter, horizontal swipes, pinch-zoom, and trackpad inertia within cooldown', () => {
-    expect(spin({ deltaY: WHEEL_MIN_DELTA - 1 })).toBeNull()
-    expect(spin({ deltaX: 80, deltaY: 40 })).toBeNull()
-    expect(spin({ deltaY: 80, ctrlKey: true })).toBeNull()
-    expect(spin({ deltaY: 80, metaKey: true })).toBeNull()
-    expect(spin({ deltaY: 80 }, 1000, 1000 + WHEEL_COOLDOWN_MS - 1)).toBeNull()
-    expect(spin({ deltaY: 80 }, 1000, 1000 + WHEEL_COOLDOWN_MS)).toBe('next')
+  it('absorbs cooldown and long continuous trackpad inertia tails without double-stepping', () => {
+    const first = spin({ deltaY: 80 }, WHEEL_START, 1000)
+    expect(first.action).toBe('next')
+    let state = first.state
+
+    // Continuous trackpad momentum frames past WHEEL_COOLDOWN_MS (every 50ms < WHEEL_INERTIA_GAP_MS) stay absorbed.
+    for (let t = 1050; t <= 1000 + WHEEL_COOLDOWN_MS + 250; t += 50) {
+      const res = spin({ deltaY: 45 }, state, t)
+      expect(res.action).toBe('absorb')
+      state = res.state
+    }
+
+    // After the finger pauses (>= WHEEL_INERTIA_GAP_MS and >= WHEEL_COOLDOWN_MS), the next gesture steps cleanly.
+    const nextRes = spin({ deltaY: 60 }, state, state.lastEventAt + WHEEL_INERTIA_GAP_MS)
+    expect(nextRes.action).toBe('next')
   })
 
-  it('leaves scrolling inside MeetingPanel, dialogs, and fields untouched', () => {
-    for (const tag of ['[data-testid="meeting-panel"]', '[data-testid="panel-list"]', '[role="dialog"]', 'input', 'textarea', 'select']) {
-      expect(spin({ deltaY: 100, tag })).toBeNull()
+  it('accumulates slow two-finger trackpad frames cleanly, even after a prior step', () => {
+    let state = spin({ deltaY: 80 }, WHEEL_START, 1000).state
+    const t0 = 1000 + WHEEL_COOLDOWN_MS + WHEEL_INERTIA_GAP_MS
+    const f1 = spin({ deltaY: 14 }, state, t0)
+    expect(f1.action).toBe('absorb')
+    const f2 = spin({ deltaY: 14 }, f1.state, t0 + 16)
+    expect(f2.action).toBe('absorb')
+    const f3 = spin({ deltaY: 14 }, f2.state, t0 + 32)
+    expect(f3.action).toBe('next')
+    state = f3.state
+    expect(state.tail).toBe(true)
+  })
+
+  it('leaves horizontal swipes, pinch-zoom, header dropdowns, listboxes, MeetingPanel, dialogs, and fields untouched', () => {
+    expect(spin({ deltaX: 80, deltaY: 40 }).action).toBeNull()
+    expect(spin({ deltaY: 80, ctrlKey: true }).action).toBeNull()
+    expect(spin({ deltaY: 80, metaKey: true }).action).toBeNull()
+    for (const tag of [
+      'header',
+      '.sh-dd-menu',
+      '[role="listbox"]',
+      '[role="menu"]',
+      '[data-testid="meeting-panel"]',
+      '[data-testid="panel-list"]',
+      '[role="dialog"]',
+      'input',
+      'textarea',
+      'select',
+    ]) {
+      expect(spin({ deltaY: 100, tag }).action).toBeNull()
     }
   })
 })
+
 

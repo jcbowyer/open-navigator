@@ -34,7 +34,7 @@ import { clearNotice, showNotice } from '../lib/notice'
 import { tracer } from '../instrumentation'
 import { OPEN_FIND_TOWN_EVENT } from '../utils/nextSteps'
 import { emptyReelsText, followStep, myReelSources, nearBlockBanner, parseNearBlockState, playOrder, positionLabel, REELS_WIDE, reelsTabLabel, shownReels, type NearBlockFilter, type Reel, type Swipe } from '../utils/reels'
-import { choiceKey, choiceLabel, LIST_START, placeIn, readChoice, reelKey, reelWheel, type ListPlace, type ReelChoice } from '../utils/reelChoice'
+import { choiceKey, choiceLabel, LIST_START, placeIn, readChoice, reelKey, reelWheel, WHEEL_START, type ListPlace, type ReelChoice } from '../utils/reelChoice'
 import { readMapTab, type MapTab } from '../utils/reelMap'
 
 const TopicMap = lazy(() => import('../components/reels/map/TopicMap'))
@@ -302,11 +302,12 @@ export default function ReelsPage() {
 
   const canPrevious = at > 0
   const canNext = Boolean(reel) && (at < shown.length - 1 || hasMore || moreFailed || hasEnd)
-  const lastWheelAt = useRef(0)
+  const wheelState = useRef(WHEEL_START)
 
   useEffect(() => {
+    const hasModal = () => Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))
     const key = (e: KeyboardEvent) => {
-      if (searching || mapTab || document.querySelector('[role="dialog"]')) return
+      if (searching || mapTab || hasModal()) return
       const does = reelKey(e)
       if (does === 'next' || does === 'previous') {
         e.preventDefault()
@@ -318,14 +319,17 @@ export default function ReelsPage() {
       }
     }
     const wheel = (e: WheelEvent) => {
-      if (searching || mapTab || prompt || !(reel || ended) || document.querySelector('[role="dialog"]')) return
-      const now = Date.now()
-      const step = reelWheel(e, lastWheelAt.current, now)
-      if (!step) return
-      if ((step === 'next' && !canNext) || (step === 'previous' && !canPrevious)) return
+      if (searching || mapTab || prompt || !(reel || ended) || hasModal()) return
+      const res = reelWheel(e, wheelState.current, Date.now())
+      wheelState.current = res.state
+      if (!res.action) return
+      if (res.action === 'absorb') {
+        e.preventDefault()
+        return
+      }
+      if ((res.action === 'next' && !canNext) || (res.action === 'previous' && !canPrevious)) return
       e.preventDefault()
-      lastWheelAt.current = now
-      act(step)
+      act(res.action)
     }
     window.addEventListener('keydown', key)
     window.addEventListener('wheel', wheel, { passive: false })
@@ -417,9 +421,11 @@ export default function ReelsPage() {
             </>
           )}
         </div>
-        {!searching && (reel || ended) && (
+        {!searching && (reel || ended ? (
           <ReelNavRail canPrevious={canPrevious} canNext={canNext} onPrevious={() => act('previous')} onNext={() => act('next')} />
-        )}
+        ) : pending ? (
+          <div aria-hidden="true" className="hidden w-12 shrink-0 md:block" />
+        ) : null)}
         {beside && (reel ? <MeetingPanel reel={reel} onPlay={playNext} /> : <div className="flex-1" />)}
       </main>
       {mapTab && near && !searching && (

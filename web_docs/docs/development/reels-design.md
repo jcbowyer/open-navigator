@@ -280,10 +280,10 @@ With no town and no follow it has a **Choose your town** button. These names rep
 addresses are the same, so old links work.
 
 Code: `web_app/src/pages/ReelsPage.tsx`, `web_app/src/components/reels/` (`ReelStage`, `ReelStill`, `ReelDetails`,
-`ReelFilterBar`, `ReelSearch`, `ReelsEnd`, `PlayAll`, `useReels`, `MeetingPanel`, `MeetingTrack`, `FromThisMeeting`,
-`useMeetingMap`, `useClipPlayer`, and `map/` for the Topic map), `web_app/src/utils/meetingTrack.ts`,
+`ReelFilterBar`, `ReelNavRail`, `ReelSearch`, `ReelsEnd`, `PlayAll`, `useReels`, `MeetingPanel`, `MeetingTrack`,
+`FromThisMeeting`, `useMeetingMap`, `useClipPlayer`, and `map/` for the Topic map), `web_app/src/utils/meetingTrack.ts`,
 `web_app/src/utils/reels.ts` (`positionLabel`, `reelsTabLabel`, `myReelSources`, `playOrder`),
-`web_app/src/utils/reelChoice.ts` (`readChoice`, `choiceLabel`, `placeIn`, `reelKey`), `web_app/src/utils/reelMap.ts`,
+`web_app/src/utils/reelChoice.ts` (`readChoice`, `choiceLabel`, `placeIn`, `reelKey`, `reelWheel`), `web_app/src/utils/reelMap.ts`,
 `web_app/src/utils/officialWeb.ts` (the circles, the lines, the title), `api/routes/reels.py`, `api/reel_search.py`,
 `api/routes/reel_map.py`, `api/reel_map_rules.py`, `api/reel_officials.py`,
 `web_app/src/components/PhoneNav.css` (the hidden phone header).

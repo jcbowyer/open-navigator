@@ -88,34 +88,70 @@ type KeyPress = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'> & 
 type WheelInput = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey' | 'metaKey'> & { target: unknown }
 const inside = (target: unknown, selector: string) => Boolean((target as Element | null)?.closest?.(selector))
 
-/** Vertical scroll distance (px) needed to step one clip, and cooldown (ms) to absorb trackpad inertia (#5643). */
+/** Vertical scroll distance (px) needed to step one clip, cooldown (ms), and continuous-inertia pause threshold (ms) (#5643). */
 export const WHEEL_MIN_DELTA = 32
 export const WHEEL_COOLDOWN_MS = 550
+export const WHEEL_INERTIA_GAP_MS = 140
+
+export interface WheelState {
+  lastStepAt: number
+  lastEventAt: number
+  accum: number
+  tail: boolean
+}
+export const WHEEL_START: WheelState = { lastStepAt: 0, lastEventAt: 0, accum: 0, tail: false }
+
+const SCROLL_OWNERS =
+  'input, textarea, select, [contenteditable="true"], header, [role="dialog"], [role="listbox"], [role="menu"], .sh-dd-menu, [data-testid="meeting-panel"], [data-testid="panel-list"]'
+const KEY_SCROLL_OWNERS = '[data-testid="meeting-panel"], [data-testid="panel-list"], [role="listbox"], [role="menu"], .sh-dd-menu'
 
 /**
  * What a key does on Reels: Up/Down arrows and Page Up/Page Down change the clip, M opens or closes the Topic map
- * (once, however long it is held), Space plays. Nothing where the keyboard belongs to a field, and a button in focus
- * keeps Space: it presses it.
+ * (once, however long it is held), Space plays. Nothing where the keyboard belongs to a field or an open dropdown/panel
+ * list, and a button in focus keeps Space: it presses it.
  */
 export function reelKey(e: KeyPress): 'next' | 'previous' | 'map' | 'play' | null {
   if (e.ctrlKey || e.metaKey || e.altKey || inside(e.target, 'input, textarea, select, [contenteditable="true"]')) return null
+  if (e.key.toLowerCase() === 'm') return e.repeat ? null : 'map'
+  if (inside(e.target, KEY_SCROLL_OWNERS)) return null
   if (e.key === 'ArrowDown' || e.key === 'PageDown') return 'next'
   if (e.key === 'ArrowUp' || e.key === 'PageUp') return 'previous'
-  if (e.key.toLowerCase() === 'm') return e.repeat ? null : 'map'
   return e.key === ' ' && !inside(e.target, 'button, summary, [role="button"]') ? 'play' : null
 }
 
 /**
- * Desktop wheel / trackpad scroll navigation (#5643): steps one clip on a deliberate vertical scroll, with a cooldown
- * so trackpad momentum never skips multiple clips. Leaves scrolling inside MeetingPanel, dialogs, and fields alone.
+ * Desktop wheel / trackpad scroll navigation (#5643):
+ * - Returns `action: null` when the pointer is over a container that owns its own scroll (header dropdowns, search
+ *   suggestions, MeetingPanel, dialogs, inputs) or during pinch-zoom / horizontal swipes so native scroll runs untouched.
+ * - Returns `action: 'next' | 'previous'` once vertical delta reaches `WHEEL_MIN_DELTA`.
+ * - Returns `action: 'absorb'` during cooldown, continuous trackpad inertia tails, or sub-threshold slow scrolls so the
+ *   caller prevents page-scroll leaks into the footer without double-stepping.
  */
-export function reelWheel(e: WheelInput, lastStepAt: number, now: number): 'next' | 'previous' | null {
-  if (e.ctrlKey || e.metaKey) return null
-  if (inside(e.target, 'input, textarea, select, [contenteditable="true"], [role="dialog"], [data-testid="meeting-panel"], [data-testid="panel-list"]')) return null
+export function reelWheel(
+  e: WheelInput,
+  state: WheelState,
+  now: number,
+): { action: 'next' | 'previous' | 'absorb' | null; state: WheelState } {
+  if (e.ctrlKey || e.metaKey || inside(e.target, SCROLL_OWNERS)) return { action: null, state }
   const scale = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1
   const dy = e.deltaY * scale
   const dx = e.deltaX * scale
-  if (Math.abs(dy) < WHEEL_MIN_DELTA || Math.abs(dx) > Math.abs(dy)) return null
-  if (now - lastStepAt < WHEEL_COOLDOWN_MS) return null
-  return dy > 0 ? 'next' : 'previous'
+  if (dy === 0 || Math.abs(dx) > Math.abs(dy)) return { action: null, state }
+
+  const sinceStep = now - state.lastStepAt
+  const sinceEvent = now - state.lastEventAt
+  if (state.tail && (sinceStep < WHEEL_COOLDOWN_MS || sinceEvent < WHEEL_INERTIA_GAP_MS)) {
+    return { action: 'absorb', state: { ...state, lastEventAt: now, accum: 0, tail: true } }
+  }
+
+  // Accumulate slow trackpad frames within one gesture; reset after a pause or direction reversal.
+  const sameGesture = !state.tail && state.lastEventAt > 0 && sinceEvent < WHEEL_INERTIA_GAP_MS && Math.sign(state.accum) === Math.sign(dy)
+  const accum = (sameGesture ? state.accum : 0) + dy
+  if (Math.abs(accum) < WHEEL_MIN_DELTA) {
+    return { action: 'absorb', state: { ...state, lastEventAt: now, accum, tail: false } }
+  }
+  return {
+    action: accum > 0 ? 'next' : 'previous',
+    state: { lastStepAt: now, lastEventAt: now, accum: 0, tail: true },
+  }
 }

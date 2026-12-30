@@ -1,5 +1,6 @@
 // @vitest-environment node
 // Every record here is a test stand-in.
+import { isValidElement, type ReactNode } from 'react'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -7,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchReels, type ReelClip } from '../api/reels'
 import ReelDetails from '../components/reels/ReelDetails'
+import ReelNavRail from '../components/reels/ReelNavRail'
 import ReelStage from '../components/reels/ReelStage'
 import { feedQuery, followQuery, nearBlockQuery, type ReelSource } from '../components/reels/useReels'
 import { reelFromClip } from '../utils/reels'
@@ -247,6 +249,9 @@ describe('desktop TikTok-style Up/Down nav rail (#5643)', () => {
     expect(html).toMatch(/<button[^>]*aria-label="Next clip"[^>]*data-testid="reel-nav-next"/)
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="reel-nav-next"/)
     expect(html).toContain('Scroll, Page Up/Down, or arrow keys change the clip')
+    // Card hides duplicate horizontal Prev/Next on md+ while keeping Details.
+    expect(html).toMatch(/aria-label="Prev: the clip before" class="[^"]*md:hidden/)
+    expect(html).toMatch(/aria-label="Next clip" class="[^"]*md:hidden/)
 
     const searchHtml = renderToStaticMarkup(
       <QueryClientProvider client={qc}>
@@ -257,5 +262,38 @@ describe('desktop TikTok-style Up/Down nav rail (#5643)', () => {
     )
     expect(searchHtml).not.toContain('data-testid="reel-nav-rail"')
   })
+
+  it('invokes onPrevious and onNext handlers, disables Next at list end, and checks modal dialogs cleanly', () => {
+    const onPrevious = vi.fn()
+    const onNext = vi.fn()
+    const tree = ReelNavRail({ canPrevious: true, canNext: false, onPrevious, onNext })
+    const found: Record<string, { onClick: () => void; disabled: boolean; className: string }> = {}
+    const walk = (node: ReactNode): void => {
+      if (Array.isArray(node)) return node.forEach(walk)
+      if (!isValidElement<{ 'data-testid'?: string; onClick?: () => void; disabled?: boolean; className?: string; children?: ReactNode }>(node)) return
+      if (node.type === 'button' && node.props['data-testid']) {
+        found[node.props['data-testid']] = {
+          onClick: node.props.onClick!,
+          disabled: Boolean(node.props.disabled),
+          className: node.props.className ?? '',
+        }
+      }
+      walk(node.props.children)
+    }
+    walk(tree)
+    expect(found['reel-nav-prev']?.disabled).toBe(false)
+    expect(found['reel-nav-next']?.disabled).toBe(true)
+    expect(found['reel-nav-prev']?.className).toContain('focus-visible:outline-[#0f766e]')
+    expect(found['reel-nav-prev']?.className).toContain('lg:focus-visible:outline-amber-300')
+    found['reel-nav-prev']?.onClick()
+    found['reel-nav-next']?.onClick()
+    expect(onPrevious).toHaveBeenCalledTimes(1)
+    expect(onNext).toHaveBeenCalledTimes(1)
+
+    // ReelsPage guards modal dialogs ([aria-modal="true"]) so inline SignInToFollow prompt stays dismissible by keys.
+    const source = readFileSync(new URL('./ReelsPage.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('[role="dialog"][aria-modal="true"]')
+  })
 })
+
 

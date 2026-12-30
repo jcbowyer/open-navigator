@@ -3,7 +3,7 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
 
 const circle =
-  'grid h-12 w-12 place-items-center rounded-full border border-white/15 bg-[#3a3634] text-white shadow-md transition hover:bg-[#524c49] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-[#3a3634] disabled:active:scale-100 motion-reduce:transition-none'
+  'grid h-12 w-12 place-items-center rounded-full border border-white/25 bg-[#3a3634] text-white shadow-md transition hover:bg-[#524c49] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e] lg:focus-visible:outline-amber-300 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-[#3a3634] disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100'
 
 export default function ReelNavRail({
   canPrevious,
