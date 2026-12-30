@@ -151,6 +151,8 @@ it('renders the zoomable topic mind map with Play all and cross-meeting fan-out 
   expect(html).toContain('Play all 700')
   expect(html).toContain('1 in this meeting · 700 across all meetings')
   expect(html).toContain('Browse all 700 clips on Parks across meetings')
+  // Only 2 other-meeting topics (<= 6), so zoom 3 ("All topics") stays disabled instead of drawing an empty ring.
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-testid="mindmap-zoom-3"/)
 })
 
 it('draws related and outer rings when zoomed out and falls back when a meeting has no tagged topics (#5640)', () => {
@@ -177,12 +179,32 @@ it('draws related and outer rings when zoomed out and falls back when a meeting 
   expect(html2).toContain('data-ring="related"')
   expect(html2).toContain('Other meetings (tap to explore)')
 
+  const zoom3 = buildMindMap(
+    [{ theme: 'Parks', label: 'Parks', moments: [data.moments[0]!] }],
+    overviewThemes,
+    3,
+    'Parks',
+  )
+  const html3 = wrap(<TopicMindMap layout={zoom3} meetingMoments={1} picked="Parks" onPick={() => {}} onZoom={() => {}} />)
+  expect(html3).toContain('data-zoom="3"')
+  expect(html3).toContain('Zoomed out: 9 topics across meetings')
+  expect(html3).toContain('data-ring="other"')
+
   const qc = new QueryClient()
   qc.setQueryData(['reels', 'overview'], { ...overview, themes: overviewThemes })
   const untagged: MeetingMap = { ...data, moments: [m('u1', 10, { theme: null })] }
   const fallbackHtml = wrap(<TopicsTab data={untagged} onChoose={() => {}} {...row} />, qc)
   expect(fallbackHtml).toContain('No topics are tagged for this meeting’s clips yet. Showing topics from other meetings instead.')
   expect(fallbackHtml).toContain('data-zoom="2"')
+  // Legend must not show "In this meeting" swatch when there are 0 meeting topics.
+  expect(fallbackHtml).not.toContain('In this meeting')
+
+  // Untagged clips do not inflate the title count, and PlayAll waits until overview loads so counts always agree (#5103).
+  const mixed: MeetingMap = { ...data, moments: [m('a', 10, { theme: 'Parks' }), m('u2', 30, { theme: null }), m('u3', 50, { theme: null })] }
+  const noOverviewHtml = wrap(<TopicsTab data={mixed} onChoose={() => {}} {...row} />)
+  expect(noOverviewHtml).toContain('1 topic in this meeting (1 moment)')
+  expect(noOverviewHtml).not.toContain('data-testid="play-all"')
 })
+
 
 

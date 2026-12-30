@@ -18,6 +18,7 @@ export type TopicFamily =
   | 'technology'
   | 'public-works-and-utilities'
   | 'environment'
+  | 'how-government-runs'
 
 // Civic families aligned with api/decision_topics.py (#5566), ordered by precedence.
 const FAMILY_RULES: readonly { family: TopicFamily; words: RegExp }[] = [
@@ -43,7 +44,7 @@ const FAMILY_RULES: readonly { family: TopicFamily; words: RegExp }[] = [
   },
   {
     family: 'streets-and-transit',
-    words: /transport|traffic|transit\b|mobility|streets?|roads?/i,
+    words: /transport|traffic|transit\b|mobility|\bstreets?\b|\broads?\b/i,
   },
   {
     family: 'parks-and-recreation',
@@ -65,13 +66,17 @@ const FAMILY_RULES: readonly { family: TopicFamily; words: RegExp }[] = [
     family: 'environment',
     words: /environment|conservation|climate|sustainability|coastal|wildlife|agriculture/i,
   },
+  {
+    family: 'how-government-runs',
+    words: /govern|administrat|^legal|regulat|compliance|public policy|^policy|legislation|elections?\b|civic (?:engagement|leadership)|public engagement|community engagement|communications?$|personnel|human resources|labor relations|appointments|^operations$|municipal operations|intergovernmental/i,
+  },
 ]
 
 // Civic subjects that commonly intersect across local government meetings.
 const RELATED_FAMILIES: Record<TopicFamily, readonly TopicFamily[]> = {
   'housing-and-zoning': ['streets-and-transit', 'public-works-and-utilities', 'taxes-and-spending', 'business-and-jobs', 'environment'],
   'public-safety': ['taxes-and-spending', 'health', 'streets-and-transit', 'schools', 'technology'],
-  'taxes-and-spending': ['public-works-and-utilities', 'schools', 'public-safety', 'housing-and-zoning', 'business-and-jobs'],
+  'taxes-and-spending': ['public-works-and-utilities', 'schools', 'public-safety', 'housing-and-zoning', 'how-government-runs'],
   health: ['public-safety', 'housing-and-zoning', 'schools', 'environment', 'taxes-and-spending'],
   schools: ['taxes-and-spending', 'public-safety', 'parks-and-recreation', 'health', 'streets-and-transit'],
   'streets-and-transit': ['public-works-and-utilities', 'housing-and-zoning', 'public-safety', 'parks-and-recreation', 'environment'],
@@ -80,6 +85,7 @@ const RELATED_FAMILIES: Record<TopicFamily, readonly TopicFamily[]> = {
   technology: ['public-works-and-utilities', 'business-and-jobs', 'public-safety', 'environment', 'schools'],
   'public-works-and-utilities': ['housing-and-zoning', 'streets-and-transit', 'environment', 'taxes-and-spending', 'technology'],
   environment: ['public-works-and-utilities', 'parks-and-recreation', 'housing-and-zoning', 'health', 'technology'],
+  'how-government-runs': ['taxes-and-spending', 'public-safety', 'housing-and-zoning', 'business-and-jobs', 'technology'],
 }
 
 export function topicFamily(theme: string | null | undefined): TopicFamily | null {
@@ -129,8 +135,8 @@ export interface MindMapLayout {
   fanoutAvailable: number
 }
 
-const MAX_RELATED = 6
-const MAX_OTHER = 6
+export const MAX_RELATED = 6
+export const MAX_OTHER = 6
 
 /** Place `n` points evenly around a circle centered at (50, 50) with radius `r`, starting from top. */
 function orbit(index: number, count: number, rx: number, ry: number, phase = -Math.PI / 2): { x: number; y: number } {

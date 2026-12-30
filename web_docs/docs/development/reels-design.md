@@ -150,7 +150,7 @@ a reload or a shared link gives the same clips and the same label.
 
 | Choice | Address | Where it is made |
 |---|---|---|
-| Topic | `/reels?theme=Zoning+and+Land+Use` | The topic on the card; Topic map, All towns, Topics |
+| Topic | `/reels?theme=Zoning+and+Land+Use` | The topic on the card; Topic map, One meeting or All towns, Topics |
 | Place | `/reels?place=<jurisdiction id>` | Topic map, All towns, Map: in the list of places |
 | State | `/reels?state=AL` | Topic map, All towns, Map: press a state, or choose it in the **State** menu |
 | Meeting | `/reels?meeting=<event_meeting_id>` | Topic map, One meeting |
@@ -195,7 +195,7 @@ doesn't scroll while it is open (#5623).
 |---|---|---|
 | **Map** | The roads, businesses and public buildings the clips name, as numbered pins on a street map, with the same numbers in the list. Then places we can't put on it, then clips with none. With no pin, the map shows the town and says so | The states with clips, and a list of places. Pressing a state narrows the list to it; a state without clips can't be pressed. A place opens its newest meeting, or plays all its clips |
 | **Officials** | A picture of who spoke on the same decisions, with the clips of the person or the line pressed ([below](#officials-who-spoke-on-the-same-decisions)). With fewer than two people named, a short list. When our list of the town's officials confirms no name: also the town's officials today, and a line saying they may not have been there | A list of places to choose from |
-| **Topics** | A circle for each theme, bigger with more clips, and the clips of the one chosen | The same over every clip |
+| **Topics** | A zoomable radial mind map starting on this meeting's topics, with zoom controls to fan out to related civic topics in other meetings and all topics across towns, browse their clips, or **Play all** to filter Reels by topic ([#5640](https://github.com/getcommunityone/open-navigator/issues/5640)) | A circle for each theme across every clip, bigger with more clips, and the clips of the one chosen |
 | **Timeline** | The clips in the order they happened | Each meeting's first clip, newest meeting first |
 
 A moment pressed in any tab plays in Reels, right after the clip the reader was on, so **Prev** goes back to it. Another
