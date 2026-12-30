@@ -5,8 +5,15 @@ import type { components } from '../lib/api.types'
 export type MeetingMap = components['schemas']['MeetingMap']
 export type Moment = components['schemas']['Moment']
 export type MapOfficial = components['schemas']['MapOfficial']
+export type ThemePair = components['schemas']['ThemePair']
 export type TownCount = components['schemas']['TownCount']
 export type ReelsOverview = components['schemas']['ReelsOverview']
+
+export interface OverviewQuery {
+  place?: string
+  from_date?: string
+  to_date?: string
+}
 
 /** Null when the meeting has no clip that can be played (404); any other failure throws. */
 export async function fetchMeetingMap(meetingId: number): Promise<MeetingMap | null> {
@@ -19,7 +26,8 @@ export async function fetchMeetingMap(meetingId: number): Promise<MeetingMap | n
   }
 }
 
-export async function fetchReelsOverview(): Promise<ReelsOverview> {
-  const { data } = await api.get<ReelsOverview>('/reels/overview')
+export async function fetchReelsOverview(query?: OverviewQuery): Promise<ReelsOverview> {
+  const params = query ? { place: query.place, from_date: query.from_date, to_date: query.to_date } : undefined
+  const { data } = await api.get<ReelsOverview>('/reels/overview', params ? { params } : undefined)
   return data
 }

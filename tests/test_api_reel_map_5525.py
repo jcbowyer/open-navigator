@@ -49,12 +49,15 @@ class _Conn:
             raise RuntimeError("down")
         for word, key in (
             ("person_government", "roster"),
+            ("shared_meetings", "cooccurrences"),
             ("AS theme", "themes"),
             ("latest_meeting_id", "towns"),
             ("place_label", "meeting"),
             ("AS moments", "town_meetings"),
         ):
             if word in sql:
+                if key == "cooccurrences" and self.answers.get("cooc_fail"):
+                    raise RuntimeError("cooccurrence query unavailable")
                 return list(self.answers.get(key, []))
         raise AssertionError(f"a query the test does not know: {sql[:80]}")
 
@@ -301,14 +304,54 @@ def test_the_overview_counts_the_clips_the_feed_serves(monkeypatch) -> None:
         "jurisdiction_name": "Testville", "state_code": "MA", "state": "Massachusetts", "jurisdiction_id": "testville_2500000",
         "moments": 3, "meetings": 2, "latest_meeting_id": 7, "latest_date": date(2026, 12, 1),
     }  # fmt: skip
-    conn = _Conn(total=3, themes=[{"theme": "Parks", "moments": 2}], towns=[town])
+    conn = _Conn(
+        total=3,
+        themes=[{"theme": "Parks", "moments": 2}],
+        towns=[town],
+        cooccurrences=[{"theme_a": "Parks", "theme_b": "Zoning and Land Use", "shared_meetings": 2}],
+    )
     body = _get(monkeypatch, conn, "overview").json()
-    assert body == {"total": 3, "themes": [{"theme": "Parks", "moments": 2}], "towns": [{**town, "latest_date": "2026-12-01"}]}
+    assert body == {
+        "total": 3,
+        "themes": [{"theme": "Parks", "moments": 2}],
+        "towns": [{**town, "latest_date": "2026-12-01"}],
+        "cooccurrences": [{"a": "Parks", "b": "Zoning and Land Use", "meetings": 2}],
+    }
     # The feed's own total and its theme filter read the same rows with the same rules.
     assert conn.calls[0][0] == reels._queries(None, None)[0]
     themes_sql = next(sql for sql, _ in conn.calls if "AS theme" in sql)
     assert reels.THEME_JOIN in themes_sql and reels.THEME_JOIN in reels._queries(None, None, "Parks")[0]
     assert all(SAFE in sql for sql, _ in conn.calls)
+
+
+def test_overview_accepts_place_and_date_bounds_and_filters_unsafe_pairs(monkeypatch) -> None:
+    """#5718, #4997: place/date filters bind safely, reversed dates 422, unsafe themes drop, and cooc failure degrades to []."""
+    conn = _Conn(
+        total=2,
+        themes=[{"theme": "Parks", "moments": 2}, {"theme": "Watch free porn videos", "moments": 1}],
+        towns=[],
+        cooccurrences=[
+            {"theme_a": "Parks", "theme_b": "Streets", "shared_meetings": 1},
+            {"theme_a": "Parks", "theme_b": "Watch free porn videos", "shared_meetings": 1},
+        ],
+    )
+    resp = _get(monkeypatch, conn, "overview?place=testville_2500000&from_date=2026-11-01&to_date=2026-12-31")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["themes"] == [{"theme": "Parks", "moments": 2}]
+    assert body["cooccurrences"] == [{"a": "Parks", "b": "Streets", "meetings": 1}]
+    for sql, params in conn.calls:
+        assert "c.jurisdiction_id = $1::text" in sql
+        assert "c.meeting_date >= $2::date" in sql
+        assert "c.meeting_date <= $3::date" in sql
+        assert SAFE in sql
+        assert params == ("testville_2500000", date(2026, 11, 1), date(2026, 12, 31))
+
+    assert _get(monkeypatch, _Conn(), "overview?from_date=2026-12-31&to_date=2026-11-01").status_code == 422
+
+    degraded = _get(monkeypatch, _Conn(total=1, themes=[], towns=[], cooc_fail=True), "overview")
+    assert degraded.status_code == 200
+    assert degraded.json()["cooccurrences"] == []
 
 
 @pytest.mark.parametrize("path", ["overview", "meetings/7"])

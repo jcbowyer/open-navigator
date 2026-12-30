@@ -20994,6 +20994,8 @@ export interface components {
         };
         /** ReelList */
         ReelList: {
+            /** From Date */
+            from_date?: string | null;
             /** Items */
             items: components["schemas"]["ReelClip"][];
             /** Limit */
@@ -21012,6 +21014,8 @@ export interface components {
             state?: string | null;
             /** Theme */
             theme?: string | null;
+            /** To Date */
+            to_date?: string | null;
             /** Topic */
             topic?: string | null;
             /** Total */
@@ -21019,6 +21023,11 @@ export interface components {
         };
         /** ReelsOverview */
         ReelsOverview: {
+            /**
+             * Cooccurrences
+             * @default []
+             */
+            cooccurrences?: components["schemas"]["ThemePair"][];
             /** Themes */
             themes: components["schemas"]["ThemeCount"][];
             /** Total */
@@ -23513,6 +23522,18 @@ export interface components {
             moments: number;
             /** Theme */
             theme: string;
+        };
+        /**
+         * ThemePair
+         * @description Two themes observed together in the same recorded meeting (#5718).
+         */
+        ThemePair: {
+            /** A */
+            a: string;
+            /** B */
+            b: string;
+            /** Meetings */
+            meetings: number;
         };
         /** ThemeRow */
         ThemeRow: {
@@ -37370,6 +37391,10 @@ export interface operations {
                 tract?: string | null;
                 /** @description When true with block, block_group, or tract, widen through parent Census areas (and place, if given) if a narrower level has no clips. */
                 fallback?: boolean;
+                /** @description Optional earliest meeting date (YYYY-MM-DD), inclusive. */
+                from_date?: string | null;
+                /** @description Optional latest meeting date (YYYY-MM-DD), inclusive. */
+                to_date?: string | null;
                 /** @description Page size (1..60). */
                 limit?: number;
                 /** @description Pagination offset. */
@@ -37434,7 +37459,14 @@ export interface operations {
     };
     reels_overview_api_reels_overview_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional jurisdiction_id to scope counts to one place. */
+                place?: string | null;
+                /** @description Optional earliest meeting date (YYYY-MM-DD), inclusive. */
+                from_date?: string | null;
+                /** @description Optional latest meeting date (YYYY-MM-DD), inclusive. */
+                to_date?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -37448,6 +37480,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReelsOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

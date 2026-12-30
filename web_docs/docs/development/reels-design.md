@@ -48,6 +48,8 @@ These tables are rebuilt by hand, in this order: `int_recording_last_caption`, `
 | `state` | Two capital letters, such as `AL` |
 | `meeting` | An `event_meeting_id`: that meeting's clips |
 | `q` | Words to find, 2 to 80 characters: [the search](#search-reels) |
+| `from_date` | Optional earliest meeting date (`YYYY-MM-DD`, inclusive) (#5718) |
+| `to_date` | Optional latest meeting date (`YYYY-MM-DD`, inclusive; must be on or after `from_date`) (#5718) |
 
 Each item has `event_decision_id`, `event_meeting_id`, `video_id`, `start_seconds`, `end_seconds`, `headline`, `outcome`,
 `vote_yes`, `vote_no`, `theme`, `summary`, `jurisdiction_id`, `jurisdiction_name`, `state_code`, `state`, `body_name` and
@@ -103,8 +105,8 @@ From the top of the card:
    which opens the decision, then the body and "Summary". A value the record lacks is left out.
 4. **Four map buttons:** **Map**, **Officials**, **Topics** and **Timeline** open [the Topic map](#the-topic-map). From
    1,024 px there is no Timeline button: the panel beside the card is the timeline.
-5. **Prev**, **Details** and **Next**, with **Play** or **Pause** after Prev on a phone (#5590). Prev is off on the first
-   clip. Pause is a command to YouTube's own player, and the button follows what the player says it is doing.
+5. **Prev**, **Details**, **Share** and **Next**, with **Play** or **Pause** after Prev on a phone (#5590, #5718). Prev is off on the first
+   clip. Pause is a command to YouTube's own player, and the button follows what the player says it is doing. **Share** opens the native share sheet or copies `/reels?reel=<id>` to the clipboard.
 
 On a short screen the buttons keep their size and the words give way: a smaller headline on fewer lines, and no body or
 swipe hint. The topic goes last: at 540 px high or less, or while a clip plays at 650 px or less (720 px from 768 px wide).
@@ -211,17 +213,20 @@ list. A reader with a town has **Clips from everywhere** at the top, with how ma
 
 ### The Topic map
 
-One meeting's clips four ways, and the same for every town ([#5525](https://github.com/getcommunityone/open-navigator/issues/5525),
-after the ChatGPT prototype). It opens over the card, at `/reels?map=map`, `officials`, `topics` or `timeline`, and the
-browser's Back closes it. The video stops while it is open. Its scrollbars are dark like the sheet, and the page under it
-doesn't scroll while it is open (#5623).
+One meeting's clips four ways, and the same across a town or every town ([#5525](https://github.com/getcommunityone/open-navigator/issues/5525),
+[#5718](https://github.com/getcommunityone/open-navigator/issues/5718), after the ChatGPT prototypes). It opens over the card, at
+`/reels?map=map`, `officials`, `topics` or `timeline`, and the browser's Back closes it. The video stops while it is open. Its scrollbars
+are dark like the sheet, and the page under it doesn't scroll while it is open (#5623).
 
-| Tab | One meeting | All towns |
+- **Three geographic scopes:** **This meeting**, **This town** (when the clip names a town), and **All towns**, persisted while switching tabs (#5718).
+- **Reversible Date Zoom:** **This meeting → ±30 days → ±90 days → ±180 days → All dates**, centered on the current meeting date, with **+ Narrow** / **− Wider** and direct step buttons persisted across tabs (#5718). Widening from **This meeting** steps out to **This town** (or **All towns**); narrowing back to **This meeting** returns to single-meeting scope. **Play all** preserves the active town scope (`in_place`) and date bounds (`from_date`, `to_date`) in the URL so counts stay identical (`#5103`).
+
+| Tab | This meeting | This town / All towns |
 |---|---|---|
-| **Map** | The roads, businesses and public buildings the clips name, as numbered pins on a street map, with the same numbers in the list. Then places we can't put on it, then clips with none. With no pin, the map shows the town and says so | The states with clips, and a list of places. Pressing a state narrows the list to it; a state without clips can't be pressed. A place opens its newest meeting, or plays all its clips |
-| **Officials** | A picture of who spoke on the same decisions, with the clips of the person or the line pressed ([below](#officials-who-spoke-on-the-same-decisions)). With fewer than two people named, a short list. When our list of the town's officials confirms no name: also the town's officials today, and a line saying they may not have been there | A list of places to choose from |
-| **Topics** | A circle for each theme, bigger with more clips, and the clips of the one chosen | The same over every clip |
-| **Timeline** | The clips in the order they happened | Each meeting's first clip, newest meeting first |
+| **Map** | The roads, businesses and public buildings the clips name, as numbered pins on a street map, with the same numbers in the list. Then places we can't put on it, then clips with none. With no pin, the map shows the town and says so | The states with clips, and a list of places in the active date window. Pressing a state narrows the list to it; a state without clips can't be pressed. A place opens its newest meeting, or plays all its clips |
+| **Officials** | A picture of who spoke on the same decisions, with the clips of the person or the line pressed ([below](#officials-who-spoke-on-the-same-decisions)). With fewer than two people named, a short list. When our list of the town's officials confirms no name: also the town's officials today, and a line saying they may not have been there | A list of places to choose from in the active date window |
+| **Topics** | **Focus-and-context Topic Graph v2** (#5718): radial focus graph centered on the active topic with **solid lines** for real observed same-meeting co-occurrences (`"N shared meetings"`) and **dashed lines** for related civic subject suggestions (aligned with `DECISION_TOPICS`, never fabricating shared meetings); split node actions (tap a topic to filter clips, **Expand +** to recenter with a **← Back** / **Current topic** stack); **Subject families** zoom-out; and inline topic search | The same Topic Graph v2 and topic bubbles scoped to the chosen town or all towns within the active date window |
+| **Timeline** | The clips of this meeting in the order they happened | Newest meetings first within the active town/all-towns scope and date window |
 
 A moment pressed in any tab plays in Reels, right after the clip the reader was on, so **Prev** goes back to it. Another
 meeting of the same town is one choice away in the list at the top. On a phone, **Jump to a moment** has the line of marks
@@ -286,7 +291,7 @@ the towns' lists confirm two people in all, in two towns, so without names as he
 
 | API | What it answers |
 |---|---|
-| `GET /api/reels/overview` | `total` (the same as `GET /api/reels`), `themes` with their number of clips, and `towns` with theirs and their newest meeting |
+| `GET /api/reels/overview` | Optional `place`, `from_date`, `to_date` filters (#5718). Returns `total` (the same as `GET /api/reels`), `themes` with their number of clips, `towns` with theirs and their newest meeting, and `cooccurrences`: real same-meeting theme pairs (`a`, `b`, `meetings`) within the active scope/date window |
 | `GET /api/reels/meetings/{event_meeting_id}` | The meeting, its `moments` (each a clip with `theme`, `place` and `officials`: `role`, `name`, null for an office alone, and `heard`, true for a name our list of the town's officials doesn't confirm), the town's `roster` when that list confirms no name, and the town's meetings with clips (300 at most). No clip: 404 |
 
 ### Whose clips

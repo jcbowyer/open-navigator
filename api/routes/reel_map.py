@@ -22,9 +22,9 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Path
+from fastapi import APIRouter, HTTPException, Path, Query
 from loguru import logger
 from opentelemetry import trace
 from pydantic import BaseModel, Field
@@ -43,6 +43,8 @@ tracer = trace.get_tracer(__name__)
 ROSTER_LIMIT = 24
 #: Above any town's count today (180), so a town's older meetings, where most mapped addresses are, can be chosen.
 TOWN_MEETINGS_LIMIT = 300
+#: Maximum real co-occurring theme pairs returned on /api/reels/overview (#5718).
+COOCCURRENCE_LIMIT = 60
 
 _MEETING_SQL = f"""
     SELECT {_COLUMNS}, d.competing_views::text AS competing_views,
@@ -76,21 +78,62 @@ _ROSTER_SQL = f"""
     ORDER BY (title ~* '^mayor$') DESC, (title ~* 'president|chair') DESC, (title ~* 'mayor') DESC, full_name
     LIMIT {ROSTER_LIMIT}
 """
-_THEMES_SQL = f"""
+
+
+def _overview_queries(
+    place: str | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+) -> tuple[str, str, str, str, list[str | date]]:
+    """Build parameterized SQL for ``GET /api/reels/overview`` with optional place and date window (#5718).
+
+    Only fixed text enters the SQL; filter values are bound parameters.
+    """
+    where, params = [_SAFE], []
+    if place is not None:
+        params.append(place)
+        where.append(f"c.jurisdiction_id = ${len(params)}::text")
+    if from_date is not None:
+        params.append(from_date)
+        where.append(f"c.meeting_date >= ${len(params)}::date")
+    if to_date is not None:
+        params.append(to_date)
+        where.append(f"c.meeting_date <= ${len(params)}::date")
+    cond = " AND ".join(where)
+    total_sql = f"SELECT count(*) FROM decision_clip c WHERE {cond}"
+    themes_sql = f"""
     SELECT d.primary_theme AS theme, count(*) AS moments
     FROM decision_clip c{THEME_JOIN}
-    WHERE d.primary_theme IS NOT NULL AND {_SAFE}
+    WHERE d.primary_theme IS NOT NULL AND {cond}
     GROUP BY 1 ORDER BY 2 DESC, 1
 """
-_TOWNS_SQL = f"""
+    towns_sql = f"""
     SELECT c.jurisdiction_name, c.state_code, min(c.state) AS state, max(c.jurisdiction_id) AS jurisdiction_id,
            count(*) AS moments, count(DISTINCT c.event_meeting_id) AS meetings, max(c.meeting_date) AS latest_date,
            (array_agg(c.event_meeting_id ORDER BY c.meeting_date DESC NULLS LAST, c.event_meeting_id DESC))[1] AS latest_meeting_id
     FROM decision_clip c
-    WHERE {_SAFE}
+    WHERE {cond}
     GROUP BY c.jurisdiction_name, c.state_code
     ORDER BY max(c.meeting_date) DESC NULLS LAST, count(*) DESC, c.jurisdiction_name
 """
+    cooc_sql = f"""
+    WITH mt AS (
+        SELECT DISTINCT c.event_meeting_id, d.primary_theme AS t
+        FROM decision_clip c{THEME_JOIN}
+        WHERE d.primary_theme IS NOT NULL AND {cond}
+    )
+    SELECT a.t AS theme_a, b.t AS theme_b, count(*) AS shared_meetings
+    FROM mt a
+    JOIN mt b ON a.event_meeting_id = b.event_meeting_id AND a.t < b.t
+    GROUP BY a.t, b.t
+    ORDER BY count(*) DESC, a.t, b.t
+    LIMIT {COOCCURRENCE_LIMIT}
+"""
+    return total_sql, themes_sql, towns_sql, cooc_sql, params
+
+
+# Unfiltered defaults preserved as module constants for parity tests (#5589).
+_, _THEMES_SQL, _TOWNS_SQL, _COOC_SQL, _ = _overview_queries()
 
 
 class MomentPlace(BaseModel):
@@ -152,6 +195,14 @@ class ThemeCount(BaseModel):
     moments: int
 
 
+class ThemePair(BaseModel):
+    """Two themes observed together in the same recorded meeting (#5718)."""
+
+    a: str
+    b: str
+    meetings: int
+
+
 class TownCount(BaseModel):
     jurisdiction_name: str | None = None
     state_code: str | None = None
@@ -168,6 +219,8 @@ class ReelsOverview(BaseModel):
     total: int
     themes: list[ThemeCount]
     towns: list[TownCount]
+    #: Real same-meeting theme pairs within the active scope/date window (#5718).
+    cooccurrences: list[ThemePair] = Field(default_factory=list)
 
 
 def _iso(d: date | None) -> str | None:
@@ -216,23 +269,49 @@ def _unavailable(span: Any, exc: Exception, what: str) -> HTTPException:
 
 
 @router.get("/overview", response_model=ReelsOverview)
-async def reels_overview() -> ReelsOverview:
-    """Every playable clip counted by theme and by town, newest town first."""
+async def reels_overview(
+    place: str | None = Query(
+        None, min_length=1, max_length=120, description="Optional jurisdiction_id to scope counts to one place."
+    ),
+    from_date: Annotated[
+        date | None, Query(description="Optional earliest meeting date (YYYY-MM-DD), inclusive.")
+    ] = None,
+    to_date: Annotated[
+        date | None, Query(description="Optional latest meeting date (YYYY-MM-DD), inclusive.")
+    ] = None,
+) -> ReelsOverview:
+    """Playable clips counted by theme, town, and real same-meeting co-occurrence, newest town first."""
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must be on or before to_date.")
+    total_sql, themes_sql, towns_sql, cooc_sql, params = _overview_queries(
+        place=place, from_date=from_date, to_date=to_date
+    )
     with tracer.start_as_current_span("reels-overview") as span:
+        span.set_attribute("reels.place", place or "")
+        span.set_attribute("reels.from_date", _iso(from_date) or "")
+        span.set_attribute("reels.to_date", _iso(to_date) or "")
         try:
             pool = await get_db_pool()
             async with pool.acquire() as conn:
-                total = await conn.fetchval(
-                    f"SELECT count(*) FROM decision_clip c WHERE {_SAFE}"
-                )
-                themes = await conn.fetch(_THEMES_SQL)
-                towns = await conn.fetch(_TOWNS_SQL)
+                total = await conn.fetchval(total_sql, *params)
+                themes = await conn.fetch(themes_sql, *params)
+                towns = await conn.fetch(towns_sql, *params)
+                try:
+                    cooc_rows = await conn.fetch(cooc_sql, *params)
+                except Exception as cooc_exc:  # noqa: BLE001 - optional graph enrichment degrades cleanly
+                    logger.warning("reels topic map: co-occurrence query failed: {}", cooc_exc)
+                    cooc_rows = []
         except Exception as exc:
             raise _unavailable(span, exc, "overview") from exc
         span.set_attribute("reels.towns", len(towns))
+        span.set_attribute("reels.cooccurrences", len(cooc_rows))
         return ReelsOverview(
             total=int(total or 0),
-            themes=[ThemeCount(theme=r["theme"], moments=r["moments"]) for r in themes],
+            themes=[
+                ThemeCount(theme=r["theme"], moments=r["moments"])
+                for r in themes
+                if not is_unsafe(r["theme"])
+            ],
             towns=[
                 TownCount(
                     jurisdiction_name=r["jurisdiction_name"],
@@ -245,6 +324,11 @@ async def reels_overview() -> ReelsOverview:
                     latest_date=_iso(r["latest_date"]),
                 )
                 for r in towns
+            ],
+            cooccurrences=[
+                ThemePair(a=r["theme_a"], b=r["theme_b"], meetings=int(r["shared_meetings"]))
+                for r in cooc_rows
+                if not is_unsafe(r["theme_a"], r["theme_b"])
             ],
         )
 

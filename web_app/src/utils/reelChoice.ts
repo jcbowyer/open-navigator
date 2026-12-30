@@ -3,10 +3,19 @@
 import type { ReelQuery } from '../api/reels'
 import { formatDateOnly } from '../lib/dates'
 import { themeLabel } from '../lib/themeLabel'
+import { isIsoDate } from './reelDateZoom'
 import { CLIP_DATE, type PickedReel, type Reel } from './reels'
 import { stateName } from './routeMeta'
 
-export type ReelChoice = { kind: 'theme' | 'place' | 'state' | 'meeting' | 'q'; value: string }
+export type ReelChoice = {
+  kind: 'theme' | 'place' | 'state' | 'meeting' | 'q'
+  value: string
+  /** Optional town scope combined with a topic (`in_place` in URL, `place` in API) (#5718). */
+  inPlace?: string
+  /** Optional inclusive ISO date bounds (`from_date` / `to_date`) (#5718). */
+  fromDate?: string
+  toDate?: string
+}
 
 /** The shortest and longest words the API takes. */
 export const SEARCH_MIN = 2
@@ -27,20 +36,53 @@ const KINDS = Object.keys(VALID) as ReelChoice['kind'][]
 /**
  * The choice in the address. Only one is on: with two in a hand-made link, the first of `KINDS`, and the label says which.
  * `?state=AL&city=…` is no choice: it is how a town picked in the header was written on this page before #5589.
+ * Optional `from_date`, `to_date`, and `in_place` (with `theme`) narrow the chosen list while keeping `#5103` count parity.
  */
 export function readChoice(params: URLSearchParams): ReelChoice | null {
   for (const kind of KINDS) {
     if (kind === 'state' && params.has('city')) continue
     const value = params.get(kind)?.trim() ?? ''
-    if (VALID[kind](value)) return { kind, value }
+    if (!VALID[kind](value)) continue
+    const out: ReelChoice = { kind, value }
+    if (kind === 'theme') {
+      const inPlace = params.get('in_place')?.trim() ?? ''
+      if (VALID.place(inPlace)) out.inPlace = inPlace
+    }
+    const rawFrom = params.get('from_date')?.trim() ?? ''
+    const rawTo = params.get('to_date')?.trim() ?? ''
+    const validFrom = isIsoDate(rawFrom) ? rawFrom : undefined
+    const validTo = isIsoDate(rawTo) ? rawTo : undefined
+    if (validFrom && validTo && validFrom > validTo) {
+      // Ignore inverted date ranges in hand-edited URLs rather than failing the API.
+    } else {
+      if (validFrom) out.fromDate = validFrom
+      if (validTo) out.toDate = validTo
+    }
+    return out
   }
   return null
 }
 
-export const choiceKey = ({ kind, value }: ReelChoice): string => `${kind}:${value}`
+export const choiceKey = ({ kind, value, inPlace, fromDate, toDate }: ReelChoice): string =>
+  [kind, value, inPlace ?? '', fromDate ?? '', toDate ?? ''].join(':')
+
+/** URL search parameters representing a choice (preserving date zoom & town-scoped topic). */
+export function choiceParams(choice: ReelChoice): URLSearchParams {
+  const params = new URLSearchParams({ [choice.kind]: choice.value })
+  if (choice.kind === 'theme' && choice.inPlace) params.set('in_place', choice.inPlace)
+  if (choice.fromDate) params.set('from_date', choice.fromDate)
+  if (choice.toDate) params.set('to_date', choice.toDate)
+  return params
+}
 
 /** What the API is asked for. */
-export const choiceQuery = ({ kind, value }: ReelChoice): ReelQuery => (kind === 'meeting' ? { meeting: Number(value) } : { [kind]: value })
+export function choiceQuery({ kind, value, inPlace, fromDate, toDate }: ReelChoice): ReelQuery {
+  const query: ReelQuery = kind === 'meeting' ? { meeting: Number(value) } : { [kind]: value }
+  if (kind === 'theme' && inPlace) query.place = inPlace
+  if (fromDate) query.from_date = fromDate
+  if (toDate) query.to_date = toDate
+  return query
+}
 
 export const clipCount = (n: number): string => `${n.toLocaleString('en-US')} ${n === 1 ? 'clip' : 'clips'}`
 export const playAllLabel = (n: number): string => `Play all ${n.toLocaleString('en-US')}`
@@ -48,14 +90,21 @@ export const playAllLabel = (n: number): string => `Play all ${n.toLocaleString(
 const KIND_LABEL: Record<ReelChoice['kind'], string> = { theme: 'Topic', place: 'Place', state: 'State', meeting: 'Meeting', q: 'Search' }
 
 /** What the bar says is on. A place and a meeting are named by their own clips, so `name` is null until one is here. */
-export function choiceLabel({ kind, value }: ReelChoice, first: Pick<Reel, 'place' | 'date'> | undefined): { kind: string; name: string | null } {
-  const name = {
-    theme: () => themeLabel(value),
+export function choiceLabel({ kind, value, inPlace, fromDate, toDate }: ReelChoice, first: Pick<Reel, 'place' | 'date'> | undefined): { kind: string; name: string | null } {
+  const baseName = {
+    theme: () => {
+      const label = themeLabel(value)
+      return label && inPlace && first?.place ? `${label} · ${first.place}` : label
+    },
     state: () => stateName(value) ?? value,
     q: () => `“${value}”`,
     place: () => first?.place || null,
     meeting: () => [first?.place, formatDateOnly(first?.date, CLIP_DATE)].filter(Boolean).join(' · ') || null,
   }[kind]()
+  const fromFmt = formatDateOnly(fromDate, CLIP_DATE)
+  const toFmt = formatDateOnly(toDate, CLIP_DATE)
+  const range = fromFmt && toFmt ? `${fromFmt} – ${toFmt}` : fromFmt ? `from ${fromFmt}` : toFmt ? `through ${toFmt}` : null
+  const name = baseName && range ? `${baseName} (${range})` : baseName
   return { kind: KIND_LABEL[kind], name }
 }
 

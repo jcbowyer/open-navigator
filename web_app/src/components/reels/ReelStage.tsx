@@ -3,9 +3,9 @@
 // and nothing covers it. The outcome with its vote, Save and Follow are one row at the top of the card (#5475). Map,
 // Officials, Topics and Timeline open the Topic map of the clip's meeting (#5525). On a computer the whole meeting is beside
 // the card, so Timeline isn't on it; on a phone Play or Pause is beside Prev and Next (#5590).
-import { useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, Pause, Play, UserPlus } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Pause, Play, Share2, UserPlus } from 'lucide-react'
 import { formatDateOnly } from '../../lib/dates'
 import { themeLabel } from '../../lib/themeLabel'
 import { formatTimestamp } from '../../lib/timestamp'
@@ -52,6 +52,25 @@ export default function ReelStage({ reel, playing, following, position = null, c
   onMoment?: (reel: Reel) => void
 }) {
   const [details, setDetails] = useState(false)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const copyTimer = useRef<number | null>(null)
+  useEffect(() => () => {
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
+  }, [])
+  const copied = copiedId === reel.id
+  const shareClip = () => {
+    const url = new URL(`/reels?reel=${encodeURIComponent(reel.id)}`, window.location.origin).toString()
+    // A closed share sheet or a refused clipboard shares nothing, and nothing is claimed.
+    if (navigator.share) {
+      void navigator.share({ title: reel.headline, url }).catch(() => {})
+      return
+    }
+    void navigator.clipboard?.writeText(url).then(() => {
+      setCopiedId(reel.id)
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
+      copyTimer.current = window.setTimeout(() => setCopiedId(null), 2500)
+    }, () => {})
+  }
   const player = useClipPlayer(playing, onPlay)
   const topic = themeLabel(reel.theme)
   const from = useRef<{ x: number; y: number; onPicture: boolean } | null>(null)
@@ -175,7 +194,7 @@ export default function ReelStage({ reel, playing, following, position = null, c
               )
             })}
           </div>
-          <div className="grid grid-cols-4 gap-2 px-4 pt-2 md:grid-cols-3 [@media(max-height:720px)]:pb-2">
+          <div className="grid grid-cols-[1fr_1fr_1fr_44px_1fr] gap-2 px-4 pt-2 md:grid-cols-4 [@media(max-height:720px)]:pb-2">
             <button type="button" onClick={() => onAction('previous')} disabled={!canPrevious} aria-label="Prev: the clip before" className={`${step} ${quiet}`}>
               <ArrowLeft size={18} aria-hidden="true" />Prev
             </button>
@@ -184,10 +203,21 @@ export default function ReelStage({ reel, playing, following, position = null, c
               {player.running ? 'Pause' : 'Play'}
             </button>
             <button type="button" onClick={() => setDetails(true)} aria-haspopup="dialog" className={`${step} bg-[#0f766e] hover:bg-[#115e59]`}>Details</button>
+            <button
+              type="button"
+              onClick={shareClip}
+              aria-label={copied ? 'Clip link copied' : 'Share this clip'}
+              data-testid="reel-share"
+              className={`${step} ${quiet} min-w-[44px] px-2`}
+            >
+              {copied ? <Check size={17} aria-hidden="true" className="text-teal-300" /> : <Share2 size={17} aria-hidden="true" />}
+              <span className="hidden md:inline">{copied ? 'Copied' : 'Share'}</span>
+            </button>
             <button type="button" onClick={() => onAction('next')} disabled={!canNext} aria-label="Next clip" className={`${step} ${quiet}`}>
               Next<ArrowRight size={18} aria-hidden="true" />
             </button>
           </div>
+          <p role="status" className="sr-only">{copied ? 'Link copied' : ''}</p>
           <p className={`px-4 py-2 text-center text-xs leading-snug text-stone-200 md:hidden ${shortHide}`}>
             {town ? `Swipe left to skip · right to follow ${town} (turns on its weekly email) · up for next` : 'Swipe left to skip · up for next'}
           </p>

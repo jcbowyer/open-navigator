@@ -14,7 +14,8 @@ decision's sentence as its own page serves it (#5590).
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Literal
+from datetime import date
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from loguru import logger
@@ -70,8 +71,10 @@ def _queries(
     *,
     state: str | None = None,
     meeting: int | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
     newest: bool = False,
-) -> tuple[str, str, list[int | str]]:
+) -> tuple[str, str, list[int | str | date]]:
     """(count SQL, items SQL, filter parameters). The items SQL takes LIMIT and OFFSET after the filter parameters.
     ``newest`` asks for the newest meetings first with no filter, as a search does.
 
@@ -95,6 +98,12 @@ def _queries(
     if meeting is not None:
         params.append(meeting)
         where.append(f"c.event_meeting_id = ${len(params)}::int")
+    if from_date is not None:
+        params.append(from_date)
+        where.append(f"c.meeting_date >= ${len(params)}::date")
+    if to_date is not None:
+        params.append(to_date)
+        where.append(f"c.meeting_date <= ${len(params)}::date")
     if geo_scope is not None and geo_id is not None:
         col = _GEO_COLUMNS[geo_scope]
         params.append(geo_id)
@@ -191,6 +200,9 @@ class ReelList(BaseModel):
     state: str | None = None
     meeting: int | None = None
     q: str | None = None
+    #: Optional ISO date bounds (YYYY-MM-DD, inclusive) as asked (#5718).
+    from_date: str | None = None
+    to_date: str | None = None
     #: The geographic level that matched when a Census filter was asked (``block``, ``block_group``, ``tract``, or ``place``).
     matched_scope: GeoScope | None = None
     limit: int
@@ -258,6 +270,12 @@ async def list_reels(
         False,
         description="When true with block, block_group, or tract, widen through parent Census areas (and place, if given) if a narrower level has no clips.",
     ),
+    from_date: Annotated[
+        date | None, Query(description="Optional earliest meeting date (YYYY-MM-DD), inclusive.")
+    ] = None,
+    to_date: Annotated[
+        date | None, Query(description="Optional latest meeting date (YYYY-MM-DD), inclusive.")
+    ] = None,
     limit: int = Query(12, ge=1, le=60, description="Page size (1..60)."),
     offset: int = Query(0, ge=0, description="Pagination offset."),
 ) -> ReelList:
@@ -268,6 +286,8 @@ async def list_reels(
     geo_count = sum(x is not None for x in (block, block_group, tract))
     if geo_count > 1:
         raise HTTPException(status_code=422, detail="Pass at most one of block, block_group, or tract.")
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must be on or before to_date.")
     requested_scope: _CensusScope | None = (
         "block" if block is not None else "block_group" if block_group is not None else "tract" if tract is not None else None
     )
@@ -284,6 +304,8 @@ async def list_reels(
         # Never attach Census GEOIDs to spans or logs (reader privacy).
         span.set_attribute("reels.geo_scope", requested_scope or "")
         span.set_attribute("reels.fallback", fallback)
+        span.set_attribute("reels.from_date", from_date.isoformat() if from_date else "")
+        span.set_attribute("reels.to_date", to_date.isoformat() if to_date else "")
         span.set_attribute("reels.limit", limit)
         span.set_attribute("reels.offset", offset)
         slug: str | None = None
@@ -300,7 +322,13 @@ async def list_reels(
                     if found is None:
                         raise HTTPException(status_code=404, detail="Unknown topic.")
                     slug, topic_id = found["query_id"], found["topic_id"]
-                chosen: dict[str, Any] = {"state": state, "meeting": meeting, "newest": q is not None}
+                chosen: dict[str, Any] = {
+                    "state": state,
+                    "meeting": meeting,
+                    "from_date": from_date,
+                    "to_date": to_date,
+                    "newest": q is not None,
+                }
                 # A search reads every clip the other filters leave, and pages and counts what matches.
                 page = (limit, offset) if q is None else (None, 0)
                 with tracer.start_as_current_span("reels-list.query"):
@@ -352,6 +380,8 @@ async def list_reels(
                 state=state,
                 meeting=meeting,
                 q=q,
+                from_date=from_date.isoformat() if from_date else None,
+                to_date=to_date.isoformat() if to_date else None,
                 matched_scope=matched_scope,
                 limit=limit,
                 offset=offset,

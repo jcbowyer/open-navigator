@@ -37,7 +37,7 @@ import { clearNotice, showNotice } from '../lib/notice'
 import { tracer } from '../instrumentation'
 import { OPEN_FIND_TOWN_EVENT } from '../utils/nextSteps'
 import { emptyReelsText, followStep, myReelSources, nearBlockBanner, ownEmptyNote, ownScopeWords, parseNearBlockState, playOrder, positionLabel, REELS_WIDE, reelPlaces, reelsTabLabel, shownReels, type NearBlockFilter, type Reel, type Swipe } from '../utils/reels'
-import { choiceKey, choiceLabel, LIST_START, placeIn, readChoice, reelKey, type ListPlace, type ReelChoice } from '../utils/reelChoice'
+import { choiceKey, choiceLabel, choiceParams, LIST_START, placeIn, readChoice, reelKey, type ListPlace, type ReelChoice } from '../utils/reelChoice'
 import { readMapTab, type MapTab } from '../utils/reelMap'
 
 const TopicMap = lazy(() => import('../components/reels/map/TopicMap'))
@@ -307,7 +307,7 @@ export default function ReelsPage() {
     setPlayingIn(to ? key : 'tabs')
     // The map or the search was a step of its own: the choice takes its place, so Back goes to the clips the reader left.
     const overlay = searching || (mapTab !== null && mapOpenedHere.current)
-    navigate(to ? `/reels?${new URLSearchParams({ [to.kind]: to.value })}` : '/reels?tab=national', { replace: overlay, state: to ? { ...kept, from: tabAddress() } : null })
+    navigate(to ? `/reels?${choiceParams(to)}` : '/reels?tab=national', { replace: overlay, state: to ? { ...kept, from: tabAddress() } : null })
     document.getElementById('main-content')?.focus({ preventScroll: true })
   }
   const clear = () => {

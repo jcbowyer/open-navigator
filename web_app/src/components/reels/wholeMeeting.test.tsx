@@ -190,10 +190,10 @@ describe('the card', () => {
     expect(labels(stage(three[0]!, { wide: true }))).toEqual(['Map', 'Officials', 'Topics'])
     expect(labels(stage(three[0]!))).toEqual(['Map', 'Officials', 'Topics', 'Timeline'])
   })
-  it('has Prev, Play, Details and Next in one row on a phone, and Pause while it plays', () => {
+  it('has Prev, Play, Details, Share and Next in one row on a phone, and Pause while it plays', () => {
     const steps = (html: string) => words(html.slice(html.indexOf('Prev: the clip before'))).split('>').slice(1).join('')
-    expect(steps(stage(three[0]!))).toMatch(/^PrevPlayDetailsNext/)
-    expect(steps(stage(three[0]!, { playing: true }))).toMatch(/^PrevPauseDetailsNext/)
+    expect(steps(stage(three[0]!))).toMatch(/^PrevPlayDetailsShareNext/)
+    expect(steps(stage(three[0]!, { playing: true }))).toMatch(/^PrevPauseDetailsShareNext/)
     expect(tags(stage(three[0]!), 'reel-play-pause')[0]).toContain('md:hidden')
   })
   it('on a short screen gives the player less room, so Prev, Pause, Details and Next are not cut off', () => {

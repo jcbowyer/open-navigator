@@ -28,6 +28,10 @@ export interface ReelQuery {
   tract?: string
   /** Widen through parent Census areas (and place, if given) when narrower levels have no clips. */
   fallback?: boolean
+  /** Earliest meeting date (YYYY-MM-DD), inclusive. */
+  from_date?: string
+  /** Latest meeting date (YYYY-MM-DD), inclusive. */
+  to_date?: string
 }
 
 export async function fetchReels({
@@ -43,9 +47,11 @@ export async function fetchReels({
   block_group,
   tract,
   fallback,
+  from_date,
+  to_date,
 }: ReelQuery = {}): Promise<ReelList> {
   const { data } = await api.get<ReelList>('/reels', {
-    params: { limit, offset, topic, place, theme, state, meeting, q, block, block_group, tract, fallback },
+    params: { limit, offset, topic, place, theme, state, meeting, q, block, block_group, tract, fallback, from_date, to_date },
   })
   return data
 }

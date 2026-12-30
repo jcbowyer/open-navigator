@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choiceKey, choiceLabel, choiceQuery, clipCount, LIST_START, markWords, placeIn, playAllLabel, readChoice, reelKey } from './reelChoice'
+import { choiceKey, choiceLabel, choiceParams, choiceQuery, clipCount, LIST_START, markWords, placeIn, playAllLabel, readChoice, reelKey } from './reelChoice'
 
 const read = (search: string) => readChoice(new URLSearchParams(search))
 
@@ -10,6 +10,25 @@ describe('the choice in the address (#5589)', () => {
     expect(choiceQuery(read('state=AL')!)).toEqual({ state: 'AL' })
     expect(choiceQuery(read('meeting=82248')!)).toEqual({ meeting: 82248 })
     expect(choiceQuery(read('q=+water+main+')!)).toEqual({ q: 'water main' })
+  })
+  it('preserves optional date bounds and town scope on theme without changing single-choice precedence (#5718)', () => {
+    const scoped = read('theme=Parks&in_place=mobile_0150000&from_date=2026-01-01&to_date=2026-03-31')!
+    expect(scoped).toEqual({
+      kind: 'theme',
+      value: 'Parks',
+      inPlace: 'mobile_0150000',
+      fromDate: '2026-01-01',
+      toDate: '2026-03-31',
+    })
+    expect(choiceQuery(scoped)).toEqual({
+      theme: 'Parks',
+      place: 'mobile_0150000',
+      from_date: '2026-01-01',
+      to_date: '2026-03-31',
+    })
+    expect(choiceParams(scoped).toString()).toBe('theme=Parks&in_place=mobile_0150000&from_date=2026-01-01&to_date=2026-03-31')
+    // Inverted hand-edited dates are dropped cleanly.
+    expect(read('theme=Parks&from_date=2026-04-01&to_date=2026-01-01')).toEqual({ kind: 'theme', value: 'Parks' })
   })
   it('has one on at a time, and leaves the addresses Reels always had alone', () => {
     expect(read('theme=Parks&place=mobile_0150000')).toEqual({ kind: 'place', value: 'mobile_0150000' })

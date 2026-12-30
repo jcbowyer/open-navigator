@@ -1,5 +1,6 @@
-// "All towns" in the Topic map (#5525): the same tabs over every clip we can play. Choosing a place opens its newest
-// meeting on the same tab. "Play all" makes a topic, a place or a state the list Reels plays (#5589).
+// "This town" and "All towns" in the Topic map (#5525, #5718): the same tabs over clips in the active geographic
+// scope and date zoom window. Choosing a place opens its newest meeting on the same tab. "Play all" makes a topic,
+// a place, or a state (with the active scope & date window) the list Reels plays (#5589, #5103).
 import { useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
@@ -17,6 +18,7 @@ import PlayAll from '../PlayAll'
 import { DARK_LOADING } from './mapColors'
 import { MomentList, type RowProps } from './MomentRow'
 import ThemeBubbles from './ThemeBubbles'
+import TopicMindMap from './TopicMindMap'
 import TownsMap from './TownsMap'
 
 const PAGE = 24
@@ -28,7 +30,19 @@ const more = 'mt-3 min-h-[44px] w-full rounded-full border border-teal-300 px-4 
 
 type Choose = (choice: ReelChoice) => void
 
-function TownList({ towns, onTown, onChoose }: { towns: readonly TownCount[]; onTown: (meetingId: number) => void; onChoose?: Choose }) {
+function TownList({
+  towns,
+  onTown,
+  onChoose,
+  fromDate,
+  toDate,
+}: {
+  towns: readonly TownCount[]
+  onTown: (meetingId: number) => void
+  onChoose?: Choose
+  fromDate?: string
+  toDate?: string
+}) {
   return (
     <ul aria-label="Places with clips" className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
       {towns.map((t) => (
@@ -43,7 +57,12 @@ function TownList({ towns, onTown, onChoose }: { towns: readonly TownCount[]; on
             <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-teal-300" />
           </button>
           {onChoose && t.jurisdiction_id && (
-            <PlayAll count={t.moments} of={townName(t)} onPress={() => onChoose({ kind: 'place', value: t.jurisdiction_id! })} className="mr-2" />
+            <PlayAll
+              count={t.moments}
+              of={townName(t)}
+              onPress={() => onChoose({ kind: 'place', value: t.jurisdiction_id!, fromDate, toDate })}
+              className="mr-2"
+            />
           )}
         </li>
       ))}
@@ -53,11 +72,19 @@ function TownList({ towns, onTown, onChoose }: { towns: readonly TownCount[]; on
 
 const townName = (t: TownCount) => [t.jurisdiction_name, t.state_code].filter(Boolean).join(', ')
 
-/** Clips a page at a time: every town's, or one theme's. */
-function ClipPages({ theme, label, ...row }: RowProps & { theme?: string; label: string }) {
+/** Clips a page at a time: every town's, one town's, or one theme's within the active date window. */
+function ClipPages({
+  theme,
+  place,
+  fromDate,
+  toDate,
+  label,
+  ...row
+}: RowProps & { theme?: string; place?: string; fromDate?: string; toDate?: string; label: string }) {
   const q = useInfiniteQuery({
-    queryKey: ['reels', 'map-list', theme ?? null],
-    queryFn: ({ pageParam }: { pageParam: number }) => fetchReels({ theme, limit: PAGE, offset: pageParam }),
+    queryKey: ['reels', 'map-list', theme ?? null, place ?? null, fromDate ?? null, toDate ?? null],
+    queryFn: ({ pageParam }: { pageParam: number }) =>
+      fetchReels({ theme, place, from_date: fromDate, to_date: toDate, limit: PAGE, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     staleTime: STALE,
@@ -67,7 +94,7 @@ function ClipPages({ theme, label, ...row }: RowProps & { theme?: string; label:
   if (!q.data) return <LoadError className="!text-stone-200" what="the clips" onRetry={() => void q.refetch()} />
   return (
     <>
-      <MomentList clips={q.data.pages.flatMap((p) => p.items)} label={label} showPlace still {...row} />
+      <MomentList clips={q.data.pages.flatMap((p) => p.items)} label={label} showPlace={!place} still {...row} />
       {q.isFetchNextPageError && <p role="status" className="mt-3 text-sm text-stone-200">The next clips could not be loaded. Please try again.</p>}
       {q.hasNextPage && (
         <button type="button" onClick={() => void q.fetchNextPage()} {...busyProps(q.isFetchingNextPage, more)}>
@@ -78,12 +105,31 @@ function ClipPages({ theme, label, ...row }: RowProps & { theme?: string; label:
   )
 }
 
-export default function AllTowns({ tab, onTown, onChoose, choice = null, ...row }: RowProps & {
+export default function AllTowns({
+  tab,
+  onTown,
+  onChoose,
+  choice = null,
+  scope = 'all',
+  townId = null,
+  townLabel = null,
+  fromDate,
+  toDate,
+  windowLabel = 'All dates',
+  ...row
+}: RowProps & {
   tab: MapTab
   onTown: (meetingId: number) => void
   onChoose: Choose
   /** What Reels plays now: the map opens on it. */
   choice?: ReelChoice | null
+  /** 'town' scopes overview & clips to `townId`; 'all' covers all towns (#5718). */
+  scope?: 'town' | 'all'
+  townId?: string | null
+  townLabel?: string | null
+  fromDate?: string
+  toDate?: string
+  windowLabel?: string
 }) {
   const [picked, setPicked] = useState(choice?.kind === 'theme' ? choice.value : null)
   const [inState, setInState] = useState(choice?.kind === 'state' ? choice.value : null)
@@ -91,22 +137,49 @@ export default function AllTowns({ tab, onTown, onChoose, choice = null, ...row 
   const list = useRef<HTMLHeadingElement>(null)
   const pick = (theme: string) => {
     setPicked(theme)
-    // The topic's clips are under the circles, off a phone's screen: go to them.
+    // The topic's clips are under the graph/circles, off a phone's screen: go to them.
     requestAnimationFrame(() => list.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   }
-  const { data, isPending, refetch } = useQuery({ queryKey: ['reels', 'overview'], queryFn: fetchReelsOverview, staleTime: STALE, retry: 1 })
-  if (isPending) return <PanelSkeleton className={DARK_LOADING} what="the towns" minHeight={320} />
-  if (!data) return <LoadError className="!text-stone-200" what="the towns" onRetry={() => void refetch()} />
-  if (data.total === 0) return <p className="text-[15px] text-stone-200">No clips to show yet.</p>
+
+  const placeFilter = scope === 'town' && townId ? townId : undefined
+  const hasFilter = Boolean(placeFilter || fromDate || toDate)
+  const queryKey = hasFilter
+    ? ['reels', 'overview', placeFilter ?? null, fromDate ?? null, toDate ?? null]
+    : ['reels', 'overview']
+
+  const { data, isPending, refetch } = useQuery({
+    queryKey,
+    queryFn: () => fetchReelsOverview(hasFilter ? { place: placeFilter, from_date: fromDate, to_date: toDate } : undefined),
+    staleTime: STALE,
+    retry: 1,
+  })
+
+  const scopeHeading = scope === 'town' && townLabel ? townLabel : 'All towns'
+
+  if (isPending) return <PanelSkeleton className={DARK_LOADING} what={scope === 'town' ? 'this town' : 'the towns'} minHeight={320} />
+  if (!data) return <LoadError className="!text-stone-200" what={scope === 'town' ? 'this town’s clips' : 'the towns'} onRetry={() => void refetch()} />
+  if (data.total === 0) {
+    return (
+      <p className="text-[15px] text-stone-200">
+        {hasFilter ? `No clips in ${scopeHeading} for ${windowLabel}. Try widening the date range.` : 'No clips to show yet.'}
+      </p>
+    )
+  }
+
   if (tab === 'officials') {
     return (
       <>
-        <h3 className={title}>Whose officials?</h3>
-        <p className="mb-3 mt-1 text-[13px] text-stone-300">Choose a place to see the officials from its newest meeting with clips.</p>
-        <TownList towns={data.towns} onTown={onTown} />
+        <h3 className={title}>{scope === 'town' ? `Officials in ${scopeHeading}` : 'Whose officials?'}</h3>
+        <p className="mb-3 mt-1 text-[13px] text-stone-300">
+          {scope === 'town'
+            ? `Choose ${scopeHeading} below to open its newest recorded meeting with clips (${windowLabel}).`
+            : 'Choose a place to see the officials from its newest meeting with clips.'}
+        </p>
+        <TownList towns={data.towns} onTown={onTown} fromDate={fromDate} toDate={toDate} />
       </>
     )
   }
+
   if (tab === 'topics') {
     const themes = data.themes.flatMap((t) => {
       const label = themeLabel(t.theme)
@@ -116,21 +189,48 @@ export default function AllTowns({ tab, onTown, onChoose, choice = null, ...row 
     // A topic chosen before may be one of the small ones: it is drawn too.
     const first = themes.slice(0, TOPICS)
     const drawn = every || (open && !first.includes(open)) ? themes : first
+    const chooseTheme = (theme: string) =>
+      onChoose({ kind: 'theme', value: theme, inPlace: placeFilter, fromDate, toDate })
+
     return (
       <>
-        <ThemeBubbles themes={drawn} total={data.total} picked={open?.theme ?? null} onPick={pick} />
-        {drawn.length < themes.length && (
-          <button type="button" onClick={() => setEvery(true)} className={more}>
-            Show all {themes.length} topics
-          </button>
+        <TopicMindMap
+          meetingThemes={[]}
+          scopeThemes={data.themes}
+          cooccurrences={data.cooccurrences ?? []}
+          scopeLabel={`${scopeHeading} · ${windowLabel}`}
+          initialFocus={open?.theme ?? themes[0]?.theme ?? null}
+          pickedTheme={open?.theme ?? null}
+          onPickTheme={pick}
+          onChooseTheme={chooseTheme}
+        />
+
+        {themes.length > 0 && (
+          <div className="mt-5">
+            <ThemeBubbles themes={drawn} total={data.total} picked={open?.theme ?? null} onPick={pick} />
+            {drawn.length < themes.length && (
+              <button type="button" onClick={() => setEvery(true)} className={more}>
+                Show all {themes.length} topics
+              </button>
+            )}
+          </div>
         )}
+
         {open ? (
           <>
             <div className="mb-2 mt-5 flex items-center justify-between gap-3">
               <h4 ref={list} className="scroll-mt-4 text-[15px] font-bold text-white">{open.label}: newest first</h4>
-              <PlayAll count={open.count} of={open.label} onPress={() => onChoose({ kind: 'theme', value: open.theme })} />
+              <PlayAll count={open.count} of={open.label} onPress={() => chooseTheme(open.theme)} />
             </div>
-            <ClipPages key={open.theme} theme={open.theme} label={`Clips on ${open.label}`} {...row} />
+            <ClipPages
+              key={`${open.theme}|${placeFilter ?? ''}|${fromDate ?? ''}|${toDate ?? ''}`}
+              theme={open.theme}
+              place={placeFilter}
+              fromDate={fromDate}
+              toDate={toDate}
+              label={`Clips on ${open.label}`}
+              {...row}
+            />
           </>
         ) : (
           <p className="mt-3 text-center text-[15px] text-stone-200">Press a topic to see its clips.</p>
@@ -138,37 +238,81 @@ export default function AllTowns({ tab, onTown, onChoose, choice = null, ...row 
       </>
     )
   }
+
   if (tab === 'timeline') {
     return (
       <>
-        <h3 className={title}>All meetings · {moments(data.total)}</h3>
-        <p className="mb-3 mt-1 text-[13px] text-stone-300">The first clip of each meeting, newest meeting first, then their other clips.</p>
-        <ClipPages label="All meetings" {...row} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className={title}>
+            {scope === 'town' ? `${scopeHeading} · ${moments(data.total)}` : `All meetings · ${moments(data.total)}`}
+          </h3>
+          {scope === 'town' && placeFilter && (
+            <PlayAll
+              count={data.total}
+              of={scopeHeading}
+              onPress={() => onChoose({ kind: 'place', value: placeFilter, fromDate, toDate })}
+            />
+          )}
+        </div>
+        <p className="mb-3 mt-1 text-[13px] text-stone-300">
+          {scope === 'town'
+            ? `Clips from ${scopeHeading} in ${windowLabel}, newest meeting first.`
+            : hasFilter
+              ? `Clips in ${windowLabel}, newest meeting first.`
+              : 'The first clip of each meeting, newest meeting first, then their other clips.'}
+        </p>
+        <ClipPages
+          key={`timeline|${placeFilter ?? ''}|${fromDate ?? ''}|${toDate ?? ''}`}
+          place={placeFilter}
+          fromDate={fromDate}
+          toDate={toDate}
+          label={scope === 'town' ? `${scopeHeading} meetings` : 'All meetings'}
+          {...row}
+        />
       </>
     )
   }
+
   const states = byState(data.towns)
   const open = states.find((s) => s.code === inState)
   return (
     <>
-      <TownsMap towns={data.towns} states={states} picked={open?.code ?? null} onPick={setInState} />
+      {scope === 'all' && (
+        <TownsMap towns={data.towns} states={states} picked={open?.code ?? null} onPick={setInState} />
+      )}
       <div className="mb-3 mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h3 className={title} aria-live="polite">{open ? `Places in ${open.name}` : 'Choose a place'}</h3>
-        <span className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="State"
-            value={open?.code ?? ''}
-            onChange={(e) => setInState(e.target.value || null)}
-            data-testid="map-state-menu"
-            className="min-h-[44px] rounded-lg border border-[#44524f] bg-[#16211f] px-3 text-[15px] font-semibold text-white"
-          >
-            <option value="">All states</option>
-            {states.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
-          </select>
-          {open && <PlayAll count={open.count} of={open.name} onPress={() => onChoose({ kind: 'state', value: open.code })} />}
-        </span>
+        <h3 className={title} aria-live="polite">
+          {scope === 'town' ? `${scopeHeading} (${windowLabel})` : open ? `Places in ${open.name}` : 'Choose a place'}
+        </h3>
+        {scope === 'all' && (
+          <span className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="State"
+              value={open?.code ?? ''}
+              onChange={(e) => setInState(e.target.value || null)}
+              data-testid="map-state-menu"
+              className="min-h-[44px] rounded-lg border border-[#44524f] bg-[#16211f] px-3 text-[15px] font-semibold text-white"
+            >
+              <option value="">All states</option>
+              {states.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+            </select>
+            {open && (
+              <PlayAll
+                count={open.count}
+                of={open.name}
+                onPress={() => onChoose({ kind: 'state', value: open.code, fromDate, toDate })}
+              />
+            )}
+          </span>
+        )}
       </div>
-      <TownList towns={open ? data.towns.filter((t) => t.state_code === open.code) : data.towns} onTown={onTown} onChoose={onChoose} />
+      <TownList
+        towns={open ? data.towns.filter((t) => t.state_code === open.code) : data.towns}
+        onTown={onTown}
+        onChoose={onChoose}
+        fromDate={fromDate}
+        toDate={toDate}
+      />
     </>
   )
 }

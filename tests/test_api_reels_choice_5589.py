@@ -50,7 +50,18 @@ def test_a_meeting_plays_in_the_order_it_happened(monkeypatch) -> None:
 
 @pytest.mark.parametrize(
     "params",
-    [{"state": "al"}, {"state": "ALA"}, {"state": ""}, {"meeting": 0}, {"meeting": "x"}, {"meeting": 2**31}, {"q": "a"}, {"q": "x" * 81}],
+    [
+        {"state": "al"},
+        {"state": "ALA"},
+        {"state": ""},
+        {"meeting": 0},
+        {"meeting": "x"},
+        {"meeting": 2**31},
+        {"q": "a"},
+        {"q": "x" * 81},
+        {"from_date": "2026-12-10", "to_date": "2026-12-01"},
+        {"from_date": "not-a-date"},
+    ],
 )
 def test_a_value_out_of_shape_is_rejected(monkeypatch, params) -> None:
     conn = _Conn()
@@ -58,9 +69,21 @@ def test_a_value_out_of_shape_is_rejected(monkeypatch, params) -> None:
     assert conn.calls == []
 
 
+def test_date_bounds_filter_clips_and_echo_back(monkeypatch) -> None:
+    """#5718: from_date and to_date filter decision_clip.meeting_date and keep SAFE."""
+    conn = _Conn([_row()], total=4)
+    body = _get(monkeypatch, conn, from_date="2026-11-01", to_date="2026-12-31", limit=5).json()
+    (count_sql, count_params), (sql, params) = conn.calls
+    for text in (count_sql, sql):
+        assert "c.meeting_date >= $1::date" in text and "c.meeting_date <= $2::date" in text and SAFE in text
+    assert count_params == (date(2026, 11, 1), date(2026, 12, 31))
+    assert params == (date(2026, 11, 1), date(2026, 12, 31), 5, 0)
+    assert (body["from_date"], body["to_date"], body["total"]) == ("2026-11-01", "2026-12-31", 4)
+
+
 def test_the_list_and_the_topic_map_count_the_same_clips() -> None:
     """The number on a topic, a place or a state is the list's own total: one table, one filter, one join for the theme."""
-    for sql in (reel_map._THEMES_SQL, reel_map._TOWNS_SQL, reel_map._MEETING_SQL, reel_map._TOWN_MEETINGS_SQL):
+    for sql in (reel_map._THEMES_SQL, reel_map._TOWNS_SQL, reel_map._COOC_SQL, reel_map._MEETING_SQL, reel_map._TOWN_MEETINGS_SQL):
         assert "FROM decision_clip c" in sql and SAFE in sql
     for asked in ({"theme": "Parks"}, {"place": "a_1"}, {"state": "AL"}, {"meeting": 7}):
         count_sql, items_sql, _ = reels._queries(None, **{"place": None, **asked})
