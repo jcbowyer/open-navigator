@@ -3,10 +3,11 @@
 // Only the list scrolls: the line stays in view, and its marks don't move from under the pointer that presses them.
 import { useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, FileText } from 'lucide-react'
 import { formatDateOnly } from '../../lib/dates'
 import { themeLabel } from '../../lib/themeLabel'
 import { formatTimestamp } from '../../lib/timestamp'
+import { documentTypeLabel, safeDocUrl } from '../../utils/meetingDocuments'
 import { numbered } from '../../utils/meetingTrack'
 import { moments as momentCount } from '../../utils/reelMap'
 import { CLIP_DATE, type Reel } from '../../utils/reels'
@@ -24,6 +25,14 @@ export const ONLY_CLIP = 'This is the only clip we have from this meeting.'
 export default function MeetingPanel({ reel, onPlay }: { reel: Reel; onPlay: (reel: Reel) => void }) {
   const { data, isPending, refetch } = useMeetingMap(reel.meetingId)
   const all = useMemo(() => numbered(data?.moments ?? []), [data])
+  const docs = useMemo(
+    () =>
+      (data?.documents ?? []).flatMap((d) => {
+        const href = safeDocUrl(d.document_url)
+        return href ? [{ type: d.document_type, label: documentTypeLabel(d.document_type), href }] : []
+      }),
+    [data],
+  )
   // A clip changed with Prev, Next or a mark can be out of the list's view.
   const row = useRef<HTMLLIElement>(null)
   useEffect(() => {
@@ -36,6 +45,23 @@ export default function MeetingPanel({ reel, onPlay }: { reel: Reel; onPlay: (re
         <p className="mb-0 mt-1 text-[15px] text-stone-200" data-testid="meeting-head">
           {[reel.place, reel.bodyName, formatDateOnly(reel.date, CLIP_DATE), all.length > 0 && momentCount(all.length)].filter(Boolean).join(' · ')}
         </p>
+        {docs.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-2" data-testid="meeting-panel-docs">
+            {docs.map((doc, idx) => (
+              <a
+                key={`${doc.type}-${idx}`}
+                href={doc.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-teal-300/60 bg-[#122624] px-3.5 text-sm font-semibold text-teal-200 hover:bg-[#193532]"
+              >
+                <FileText size={16} aria-hidden="true" />
+                {doc.label}
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            ))}
+          </div>
+        )}
       </div>
       <MeetingTrack moments={all} currentId={reel.id} onPlay={onPlay} className="shrink-0" />
       <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain pb-4 [scrollbar-color:#57534e_transparent]" data-testid="panel-list">

@@ -3,6 +3,7 @@ import api from '../lib/api'
 import type { components } from '../lib/api.types'
 
 export type MeetingMap = components['schemas']['MeetingMap']
+export type MapDocument = components['schemas']['MapDocument']
 export type Moment = components['schemas']['Moment']
 export type MapOfficial = components['schemas']['MapOfficial']
 export type TownCount = components['schemas']['TownCount']

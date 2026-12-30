@@ -26,6 +26,7 @@ import LawsAndBills from '../../components/place/LawsAndBills'
 import VotesCard from '../../components/place/VotesCard'
 import LatestMeetingsList from '../../components/place/LatestMeetingsList'
 import NextUp from '../../components/place/NextUp'
+import RecentMeetingDocuments from '../../components/place/RecentMeetingDocuments'
 import DateBadge from '../../components/DateBadge'
 import { usePlaceEvents } from '../../hooks/usePlaceEvents'
 import { usePlaceNews, useStateNews } from '../../hooks/usePlaceNews'
@@ -617,11 +618,17 @@ export default function TownFrontPage() {
             {!comingUp.isPending && (
               <NextUp items={upcoming} place={place} today={today} meetings={comingUp.total} events={eventCount} eventsFailed={events.isError} />
             )}
+            <RecentMeetingDocuments jurisdictionId={id} placeName={place.name} />
           </div>
         )}
         {/* Last on a phone (#5633): it has the state's bills, and the town's own news comes before those. */}
         {!nothing && <div className="min-w-0 empty:hidden max-lg:[&>section]:mt-0"><LawsAndBills place={place} /></div>}
       </div>
+      {!side && (
+        <div className="mt-8 empty:hidden">
+          <RecentMeetingDocuments jurisdictionId={id} placeName={place.name} />
+        </div>
+      )}
       <div id="town-follow">
         <TownFollow place={place} kind={(list.data?.editions.length ?? 0) > 0 ? 'weekly' : 'follow'} />
       </div>

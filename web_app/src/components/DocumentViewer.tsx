@@ -168,7 +168,7 @@ export default function DocumentViewer({
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-[#1d6b5f] hover:text-[#155448]"
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-[#1d6b5f] hover:bg-[#1d6b5f]/5 hover:text-[#155448]"
         >
           <ArrowTopRightOnSquareIcon className="h-4 w-4" />
           Open original
@@ -192,7 +192,7 @@ export default function DocumentViewer({
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 font-medium text-[#1d6b5f] hover:underline"
+              className="inline-flex min-h-[44px] items-center gap-1.5 font-medium text-[#1d6b5f] hover:underline"
             >
               <ArrowTopRightOnSquareIcon className="h-4 w-4" />
               Open the original {kind === 'other' ? docNoun : 'document'} →
@@ -227,9 +227,10 @@ export default function DocumentViewer({
       {kind === 'pdf' && numPages > 1 && (
         <div className="mt-3 flex items-center justify-center gap-4 text-sm text-gray-600">
           <button
+            type="button"
             onClick={goPrev}
             disabled={pageNumber <= 1}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-md px-3 py-1 font-medium transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ChevronLeftIcon className="h-4 w-4" />
             Prev
@@ -238,9 +239,10 @@ export default function DocumentViewer({
             Page {pageNumber} of {numPages}
           </span>
           <button
+            type="button"
             onClick={goNext}
             disabled={pageNumber >= numPages}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-md px-3 py-1 font-medium transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Next
             <ChevronRightIcon className="h-4 w-4" />

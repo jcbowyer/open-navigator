@@ -16087,6 +16087,20 @@ export interface components {
              */
             verified: number;
         };
+        /**
+         * MapDocument
+         * @description Official agenda or minutes linked to this meeting (#5712).
+         */
+        MapDocument: {
+            /** Body Name */
+            body_name?: string | null;
+            /** Doc Date */
+            doc_date?: string | null;
+            /** Document Type */
+            document_type: string;
+            /** Document Url */
+            document_url: string;
+        };
         /** MapMeeting */
         MapMeeting: {
             /** Body Name */
@@ -16570,6 +16584,8 @@ export interface components {
         };
         /** MeetingMap */
         MeetingMap: {
+            /** Documents */
+            documents?: components["schemas"]["MapDocument"][];
             meeting: components["schemas"]["MapMeeting"];
             /** Moments */
             moments: components["schemas"]["Moment"][];

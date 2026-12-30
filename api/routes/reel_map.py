@@ -130,6 +130,23 @@ class MapMeeting(BaseModel):
     longitude: float | None = None
 
 
+_MEETING_DOCS_SQL = """
+    SELECT document_type, document_url, doc_date, body_name
+    FROM event_meeting_document
+    WHERE event_meeting_id = $1::int
+    ORDER BY CASE document_type WHEN 'agenda' THEN 0 WHEN 'minutes' THEN 1 ELSE 2 END, doc_date DESC NULLS LAST
+"""
+
+
+class MapDocument(BaseModel):
+    """Official agenda or minutes linked to this meeting (#5712)."""
+
+    document_type: str
+    document_url: str
+    doc_date: str | None = None
+    body_name: str | None = None
+
+
 class TownMeeting(BaseModel):
     event_meeting_id: int
     meeting_date: str | None = None
@@ -145,6 +162,8 @@ class MeetingMap(BaseModel):
     roster: list[MapOfficial]
     #: The town's meetings that have clips, newest first.
     town_meetings: list[TownMeeting]
+    #: Official agenda and minutes linked to this meeting, agenda first.
+    documents: list[MapDocument] = Field(default_factory=list)
 
 
 class ThemeCount(BaseModel):
@@ -280,6 +299,11 @@ async def reels_meeting(
                     if town and state_code
                     else []
                 )
+                doc_rows = []
+                try:
+                    doc_rows = await conn.fetch(_MEETING_DOCS_SQL, event_meeting_id)
+                except Exception as doc_err:  # noqa: BLE001 — documents are best-effort
+                    logger.warning("reels meeting documents lookup failed for {}: {}", event_meeting_id, doc_err)
         except HTTPException:
             raise
         except Exception as exc:
@@ -332,6 +356,18 @@ async def reels_meeting(
                 )
                 for r in meetings
                 if not is_unsafe(r["body_name"])
+            ],
+            documents=[
+                MapDocument(
+                    document_type=d["document_type"],
+                    document_url=d["document_url"],
+                    doc_date=_iso(d["doc_date"]),
+                    body_name=d["body_name"],
+                )
+                for d in doc_rows
+                if isinstance(d.get("document_url"), str)
+                and d["document_url"].strip().lower().startswith(("http://", "https://"))
+                and not is_unsafe(d.get("body_name"))
             ],
         )
         add_summary(answer.moments)

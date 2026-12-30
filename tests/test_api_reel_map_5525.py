@@ -49,6 +49,7 @@ class _Conn:
             raise RuntimeError("down")
         for word, key in (
             ("person_government", "roster"),
+            ("event_meeting_document", "documents"),
             ("AS theme", "themes"),
             ("latest_meeting_id", "towns"),
             ("place_label", "meeting"),
@@ -114,6 +115,10 @@ def test_a_meeting_serves_its_moments_with_theme_and_place(monkeypatch) -> None:
     conn = _Conn(
         meeting=[_row(headline=BAR, place_label="1 Test St, Testville, MA", latitude=42.58, longitude=-71.09), _row("d2", primary_theme=None)],
         town_meetings=[{"event_meeting_id": 7, "meeting_date": date(2026, 12, 1), "body_name": "City Council", "moments": 2}],
+        documents=[
+            {"document_type": "agenda", "document_url": "https://example.gov/agenda.pdf", "doc_date": date(2026, 12, 1), "body_name": "City Council"},
+            {"document_type": "minutes", "document_url": "javascript:alert(1)", "doc_date": date(2026, 12, 1), "body_name": "City Council"},
+        ],
     )  # fmt: skip
     body = _get(monkeypatch, conn, "meetings/7").json()
     assert body["meeting"]["meeting_date"] == "2026-12-01"
@@ -123,6 +128,7 @@ def test_a_meeting_serves_its_moments_with_theme_and_place(monkeypatch) -> None:
     assert first["place"] == {"label": "1 Test St, Testville, MA", "latitude": 42.58, "longitude": -71.09, "location_is_approximate": False}
     assert (second["theme"], second["place"], second["officials"]) == (None, None, [])
     assert body["town_meetings"] == [{"event_meeting_id": 7, "meeting_date": "2026-12-01", "body_name": "City Council", "moments": 2}]
+    assert body["documents"] == [{"document_type": "agenda", "document_url": "https://example.gov/agenda.pdf", "doc_date": "2026-12-01", "body_name": "City Council"}]
     assert all(SAFE in sql for sql, _ in conn.calls if "decision_clip c" in sql)
 
 

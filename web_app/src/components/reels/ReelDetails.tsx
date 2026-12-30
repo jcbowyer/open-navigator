@@ -1,15 +1,17 @@
 // "Details" on a reel (#5520): the rest of the record in a sheet over the card, so the reader keeps their place in Reels.
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, EyeOff, Share2, X } from 'lucide-react'
+import { ChevronRight, ExternalLink, EyeOff, Share2, X } from 'lucide-react'
 import { formatTimestamp } from '../../lib/timestamp'
 import { outcomeLabel } from '../../utils/decisionOutcome'
+import { documentTypeLabel, safeDocUrl } from '../../utils/meetingDocuments'
 import { CLIP_DATE, voteTally, type Reel } from '../../utils/reels'
 import { formatDateOnly } from '../../lib/dates'
 import { townPath } from '../../utils/townPaths'
 import NeutralLineNote from '../NeutralLineNote'
 import FromThisMeeting from './FromThisMeeting'
 import SaidInClip from './SaidInClip'
+import { useMeetingMap } from './useMeetingMap'
 import { useSheet } from './useSheet'
 
 const row = 'flex min-h-[44px] items-center justify-between gap-3 border-t border-stone-200 py-2 text-[15px] font-semibold text-teal-900 hover:underline'
@@ -25,6 +27,11 @@ export default function ReelDetails({ reel, onClose, onSkip, onMoment }: {
   const titleId = useId()
   const [copied, setCopied] = useState(false)
   const { panel } = useSheet(onClose)
+  const { data: meetingMap } = useMeetingMap(reel.meetingId)
+  const docs = (meetingMap?.documents ?? []).flatMap((d) => {
+    const href = safeDocUrl(d.document_url)
+    return href ? [{ type: d.document_type, label: documentTypeLabel(d.document_type), href }] : []
+  })
   const share = () => {
     const url = new URL(reel.decisionUrl, window.location.origin).toString()
     // A closed share sheet or a refused clipboard shares nothing, and nothing is claimed.
@@ -62,6 +69,12 @@ export default function ReelDetails({ reel, onClose, onSkip, onMoment }: {
         <p className="mt-1 text-sm text-stone-600">This clip is {reel.end - reel.start} seconds, from {formatTimestamp(reel.start)} in the recording.</p>
         <SaidInClip reel={reel} />
         <nav aria-label="More about this clip" className="mt-4 border-b border-stone-200">
+          {docs.map((doc, idx) => (
+            <a key={`${doc.type}-${idx}`} href={doc.href} target="_blank" rel="noopener noreferrer" className={row} data-testid="reel-details-doc">
+              <span>Official {doc.label.toLowerCase()}</span>
+              <ExternalLink size={16} aria-hidden="true" className="shrink-0" />
+            </a>
+          ))}
           <Link to={reel.meetingUrl} className={row}>Full meeting, from this moment <ChevronRight size={18} aria-hidden="true" /></Link>
           <Link to={reel.decisionUrl} className={row}>The decision and its sources <ChevronRight size={18} aria-hidden="true" /></Link>
           {reel.jurisdictionId && reel.townName && (

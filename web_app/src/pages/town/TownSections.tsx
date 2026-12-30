@@ -25,6 +25,7 @@ import PlacesOfWorship from '../../components/place/PlacesOfWorship'
 import MeetingHighlights from '../../components/place/MeetingHighlights'
 import OfficialVotes from '../../components/place/OfficialVotes'
 import PlaceDecisionsList from '../../components/place/PlaceDecisionsList'
+import ReferenceDocuments from '../../components/place/ReferenceDocuments'
 import { useMeetingHighlights } from '../../hooks/useMeetingHighlights'
 import { useDocumentTitle } from '../../utils/useDocumentTitle'
 import MeetingDocumentsByYear from '../MeetingDocuments'
@@ -96,13 +97,13 @@ function MeetingsPage() {
             </div>
           )}
           <MeetingHighlights data={data} placeLabel={place.name} quietWhenEmpty />
+          <MeetingDocumentsByYear jurisdictionId={place.jurisdiction_id} />
           {/* #5402: the searchable list sits above the long list of decided items, so a reader can reach it. */}
           <div className="mt-10">
             <OpenPublicaMeetingsSection jurisdictionId={place.jurisdiction_id} placeName={place.name} />
           </div>
           <PlaceDecisionsList jurisdictionId={place.jurisdiction_id} placeName={place.name} />
           <ArchiveOrgMeetingsList jurisdictionId={place.jurisdiction_id} placeName={place.name} />
-          <MeetingDocumentsByYear jurisdictionId={place.jurisdiction_id} />
         </div>
         <aside className="order-1 min-w-0 space-y-6 lg:order-2">
           {/* #4400: the next meetings, each with Add to calendar. */}
@@ -264,6 +265,7 @@ export function TownGovernment() {
             <PlaceGovernance jurisdictionId={place.jurisdiction_id} />
           </div>
           {laws.data && <LocalLaws items={laws.data.items} total={laws.data.total} placeName={place.name} />}
+          <ReferenceDocuments jurisdictionId={place.jurisdiction_id} placeName={place.name} />
           <PlaceMoneyAndTalk jurisdictionId={place.jurisdiction_id} placeName={place.name} />
         </div>
         <aside className="min-w-0 space-y-6">
