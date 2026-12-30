@@ -94,7 +94,9 @@ From the top of the card:
 4. **Four map buttons:** **Map**, **Officials**, **Topics** and **Timeline** open [the Topic map](#the-topic-map). From
    1,024 px there is no Timeline button: the panel beside the card is the timeline.
 5. **Prev**, **Details** and **Next**, with **Play** or **Pause** after Prev on a phone (#5590). Prev is off on the first
-   clip. Pause is a command to YouTube's own player, and the button follows what the player says it is doing.
+   clip. Pause is a command to YouTube's own player, and the button follows what the player says it is doing. On a computer
+   (from 768 px wide), two stacked round Up/Down chevron buttons beside the card replace the card's horizontal Prev and
+   Next buttons ([#5643](https://github.com/getcommunityone/open-navigator/issues/5643)).
 
 On a short screen the buttons keep their size and the words give way: a smaller headline on fewer lines, and no body or
 swipe hint. The topic goes last: at 540 px high or less, or while a clip plays at 650 px or less (720 px from 768 px wide).
@@ -115,13 +117,14 @@ the meeting's other moments, each a button that plays it. Escape, Close or a tap
 | Swipe right | Follow [town] | Follows the clip's town (its weekly email turns on); signed out, asks to sign in. The button keeps the reader on the clip; the swipe moves on. A clip with no town on record has no Follow. A town already followed reads "Following [town]" |
 | | Save | Keeps the decision on this device, with no account: [Saved decisions](./saved-decisions.md) |
 | Swipe left | Not for me, in Details | Skips the clip for this visit |
-| Swipe up, down arrow key | Next | The next clip |
-| Swipe down, up arrow key | Prev | The clip before |
+| Swipe up, scroll down, Down arrow, Page Down | Next / Down chevron | The next clip (wheel scroll pauses 550 ms per step so trackpad momentum moves one clip, and leaves **The whole meeting** list and open dialogs free to scroll) |
+| Swipe down, scroll up, Up arrow, Page Up | Prev / Up chevron | The clip before |
 | Tap on the picture, Space | Play | Plays the clip |
 | M | Map | Opens the Topic map, and closes it |
 
-A swipe starts above or below the video, not on the player. No key works while the reader is typing in a field, Space on a
-button presses that button, and holding M opens or closes the map once. On a computer a line under the card names the keys.
+A swipe starts above or below the video, not on the player. No key works while the reader is typing in a field or while a
+dialog is open, Space on a button presses that button, and holding M opens or closes the map once. On a computer a line
+under the card names scroll, Page Up/Down, arrows, Space and M.
 
 ### The whole meeting
 

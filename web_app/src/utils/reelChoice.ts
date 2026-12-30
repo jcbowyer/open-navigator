@@ -85,16 +85,37 @@ export function markWords(text: string, q: string): string {
 }
 
 type KeyPress = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'> & { target: unknown; repeat?: boolean }
+type WheelInput = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey' | 'metaKey'> & { target: unknown }
 const inside = (target: unknown, selector: string) => Boolean((target as Element | null)?.closest?.(selector))
 
+/** Vertical scroll distance (px) needed to step one clip, and cooldown (ms) to absorb trackpad inertia (#5643). */
+export const WHEEL_MIN_DELTA = 32
+export const WHEEL_COOLDOWN_MS = 550
+
 /**
- * What a key does on Reels: the arrows change the clip, M opens or closes the Topic map (once, however long it is held),
- * Space plays. Nothing where the keyboard belongs to a field, and a button in focus keeps Space: it presses it.
+ * What a key does on Reels: Up/Down arrows and Page Up/Page Down change the clip, M opens or closes the Topic map
+ * (once, however long it is held), Space plays. Nothing where the keyboard belongs to a field, and a button in focus
+ * keeps Space: it presses it.
  */
 export function reelKey(e: KeyPress): 'next' | 'previous' | 'map' | 'play' | null {
   if (e.ctrlKey || e.metaKey || e.altKey || inside(e.target, 'input, textarea, select, [contenteditable="true"]')) return null
-  if (e.key === 'ArrowDown') return 'next'
-  if (e.key === 'ArrowUp') return 'previous'
+  if (e.key === 'ArrowDown' || e.key === 'PageDown') return 'next'
+  if (e.key === 'ArrowUp' || e.key === 'PageUp') return 'previous'
   if (e.key.toLowerCase() === 'm') return e.repeat ? null : 'map'
   return e.key === ' ' && !inside(e.target, 'button, summary, [role="button"]') ? 'play' : null
+}
+
+/**
+ * Desktop wheel / trackpad scroll navigation (#5643): steps one clip on a deliberate vertical scroll, with a cooldown
+ * so trackpad momentum never skips multiple clips. Leaves scrolling inside MeetingPanel, dialogs, and fields alone.
+ */
+export function reelWheel(e: WheelInput, lastStepAt: number, now: number): 'next' | 'previous' | null {
+  if (e.ctrlKey || e.metaKey) return null
+  if (inside(e.target, 'input, textarea, select, [contenteditable="true"], [role="dialog"], [data-testid="meeting-panel"], [data-testid="panel-list"]')) return null
+  const scale = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1
+  const dy = e.deltaY * scale
+  const dx = e.deltaX * scale
+  if (Math.abs(dy) < WHEEL_MIN_DELTA || Math.abs(dx) > Math.abs(dy)) return null
+  if (now - lastStepAt < WHEEL_COOLDOWN_MS) return null
+  return dy > 0 ? 'next' : 'previous'
 }

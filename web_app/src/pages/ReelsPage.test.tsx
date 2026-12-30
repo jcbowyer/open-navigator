@@ -234,3 +234,28 @@ describe('Reels near your block (#5580)', () => {
     expect(html).not.toContain('011250101001002')
   })
 })
+
+describe('desktop TikTok-style Up/Down nav rail (#5643)', () => {
+  it('renders vertical Up/Down chevron buttons beside the card, disabling Up on the first clip and hiding during search', async () => {
+    const second: ReelClip = { ...clip, event_decision_id: 'd2', headline: 'Second test item' }
+    vi.mocked(fetchReels).mockResolvedValue({ ...list([clip, second]), total: 2 })
+    const qc = new QueryClient()
+    await qc.prefetchInfiniteQuery(feedQuery)
+    const html = wrap(qc, '/reels', <ReelsPage />)
+    expect(html).toContain('data-testid="reel-nav-rail"')
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Previous clip"[^>]*data-testid="reel-nav-prev"/)
+    expect(html).toMatch(/<button[^>]*aria-label="Next clip"[^>]*data-testid="reel-nav-next"/)
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="reel-nav-next"/)
+    expect(html).toContain('Scroll, Page Up/Down, or arrow keys change the clip')
+
+    const searchHtml = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[{ pathname: '/reels', state: { search: true } }]}>
+          <ReelsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(searchHtml).not.toContain('data-testid="reel-nav-rail"')
+  })
+})
+

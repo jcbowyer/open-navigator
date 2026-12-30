@@ -175,8 +175,8 @@ export default function ReelStage({ reel, playing, following, position = null, c
               )
             })}
           </div>
-          <div className="grid grid-cols-4 gap-2 px-4 pt-2 md:grid-cols-3 [@media(max-height:720px)]:pb-2">
-            <button type="button" onClick={() => onAction('previous')} disabled={!canPrevious} aria-label="Prev: the clip before" className={`${step} ${quiet}`}>
+          <div className="grid grid-cols-4 gap-2 px-4 pt-2 md:grid-cols-1 [@media(max-height:720px)]:pb-2">
+            <button type="button" onClick={() => onAction('previous')} disabled={!canPrevious} aria-label="Prev: the clip before" className={`${step} ${quiet} md:hidden`}>
               <ArrowLeft size={18} aria-hidden="true" />Prev
             </button>
             <button type="button" onClick={player.toggle} className={`${step} ${quiet} md:hidden`} data-testid="reel-play-pause">
@@ -184,7 +184,7 @@ export default function ReelStage({ reel, playing, following, position = null, c
               {player.running ? 'Pause' : 'Play'}
             </button>
             <button type="button" onClick={() => setDetails(true)} aria-haspopup="dialog" className={`${step} bg-[#0f766e] hover:bg-[#115e59]`}>Details</button>
-            <button type="button" onClick={() => onAction('next')} disabled={!canNext} aria-label="Next clip" className={`${step} ${quiet}`}>
+            <button type="button" onClick={() => onAction('next')} disabled={!canNext} aria-label="Next clip" className={`${step} ${quiet} md:hidden`}>
               Next<ArrowRight size={18} aria-hidden="true" />
             </button>
           </div>
@@ -193,7 +193,7 @@ export default function ReelStage({ reel, playing, following, position = null, c
           </p>
           <p className="hidden px-4 py-2 text-center text-xs leading-snug text-stone-200 md:block">
             {town && <span className="block">Following {town} turns on its weekly email</span>}
-            <span className={playing ? '[@media(max-height:780px)]:hidden' : '[@media(max-height:660px)]:hidden'}>Up and down arrow keys change the clip · Space plays it · M opens the Topic map</span>
+            <span className={playing ? '[@media(max-height:780px)]:hidden' : '[@media(max-height:660px)]:hidden'}>Scroll, Page Up/Down, or arrow keys change the clip · Space plays it · M opens the Topic map</span>
           </p>
         </div>
       </article>

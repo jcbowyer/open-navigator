@@ -18,6 +18,7 @@ import PanelSkeleton from '../components/loading/PanelSkeleton'
 import { useReaderFollows } from '../components/feed/useReaderFollows'
 import MeetingPanel from '../components/reels/MeetingPanel'
 import ReelFilterBar from '../components/reels/ReelFilterBar'
+import ReelNavRail from '../components/reels/ReelNavRail'
 import ReelSearch, { NoClips } from '../components/reels/ReelSearch'
 import ReelsEnd from '../components/reels/ReelsEnd'
 import ReelStage from '../components/reels/ReelStage'
@@ -33,7 +34,7 @@ import { clearNotice, showNotice } from '../lib/notice'
 import { tracer } from '../instrumentation'
 import { OPEN_FIND_TOWN_EVENT } from '../utils/nextSteps'
 import { emptyReelsText, followStep, myReelSources, nearBlockBanner, parseNearBlockState, playOrder, positionLabel, REELS_WIDE, reelsTabLabel, shownReels, type NearBlockFilter, type Reel, type Swipe } from '../utils/reels'
-import { choiceKey, choiceLabel, LIST_START, placeIn, readChoice, reelKey, type ListPlace, type ReelChoice } from '../utils/reelChoice'
+import { choiceKey, choiceLabel, LIST_START, placeIn, readChoice, reelKey, reelWheel, type ListPlace, type ReelChoice } from '../utils/reelChoice'
 import { readMapTab, type MapTab } from '../utils/reelMap'
 
 const TopicMap = lazy(() => import('../components/reels/map/TopicMap'))
@@ -299,9 +300,14 @@ export default function ReelsPage() {
     wasSearching.current = searching
   }, [searching])
 
+  const canPrevious = at > 0
+  const canNext = Boolean(reel) && (at < shown.length - 1 || hasMore || moreFailed || hasEnd)
+  const lastWheelAt = useRef(0)
+
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const does = searching ? null : reelKey(e)
+      if (searching || mapTab || document.querySelector('[role="dialog"]')) return
+      const does = reelKey(e)
       if (does === 'next' || does === 'previous') {
         e.preventDefault()
         act(does)
@@ -311,8 +317,22 @@ export default function ReelsPage() {
         setPlayingIn(playKey)
       }
     }
+    const wheel = (e: WheelEvent) => {
+      if (searching || mapTab || prompt || !(reel || ended) || document.querySelector('[role="dialog"]')) return
+      const now = Date.now()
+      const step = reelWheel(e, lastWheelAt.current, now)
+      if (!step) return
+      if ((step === 'next' && !canNext) || (step === 'previous' && !canPrevious)) return
+      e.preventDefault()
+      lastWheelAt.current = now
+      act(step)
+    }
     window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    window.addEventListener('wheel', wheel, { passive: false })
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('wheel', wheel)
+    }
   })
 
   // The panel's place is kept while the clips load, so the card doesn't move when they come. The search and the end of a list
@@ -345,10 +365,10 @@ export default function ReelsPage() {
       <SiteHeader />
       <AuthErrorBanner />
       {/* On a computer the neutral line under the card is in view too, unless the window is so short that the card needs its room. */}
-      <main id="main-content" tabIndex={-1} className="mx-auto flex h-[calc(100dvh-var(--site-header-h,56px)-var(--phone-nav-height,0px))] min-h-[440px] max-w-[465px] focus:outline-none lg:[@media(min-height:641px)]:h-[calc(100dvh-var(--site-header-h,56px)-36px)] lg:max-w-[1240px] lg:justify-center lg:gap-10 lg:px-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto flex h-[calc(100dvh-var(--site-header-h,56px)-var(--phone-nav-height,0px))] min-h-[440px] max-w-[465px] focus:outline-none md:max-w-[540px] md:justify-center md:gap-4 lg:[@media(min-height:641px)]:h-[calc(100dvh-var(--site-header-h,56px)-36px)] lg:max-w-[1240px] lg:gap-6 lg:px-6">
         <h1 className="sr-only">Reels</h1>
         {/* The box to sign in takes the card's room: on a short screen the two scroll together, so no button is out of reach. */}
-        <div className={`flex min-w-0 flex-1 flex-col bg-stone-950 md:rounded-b-2xl lg:max-w-[400px] xl:max-w-[440px] ${prompt ? 'overflow-y-auto' : ''}`} data-testid="reel-column">
+        <div className={`flex min-w-0 flex-1 flex-col bg-stone-950 md:max-w-[465px] md:rounded-b-2xl lg:max-w-[400px] xl:max-w-[440px] ${prompt ? 'overflow-y-auto' : ''}`} data-testid="reel-column">
           {searching ? (
             <ReelSearch start={choice?.kind === 'q' ? choice.value : ''} currentId={near?.id ?? ''} onPlay={choose} onClose={closeSearch} />
           ) : (
@@ -387,7 +407,7 @@ export default function ReelsPage() {
               )}
               <div className={prompt ? 'min-h-[500px] flex-1' : 'min-h-0 flex-1'}>
                 {reel ? (
-                  <ReelStage key={reel.id} reel={reel} playing={playing} following={reader.signedIn && followed.has(reel.jurisdictionId ?? '')} position={position} canPrevious={at > 0} canNext={at < shown.length - 1 || hasMore || moreFailed || hasEnd} onPlay={() => setPlayingIn(playKey)} onAction={act} onSaved={() => setPrompt(null)} onMap={openMap} wide={wide} onTopic={choice?.kind === 'theme' && choice.value === reel.theme ? undefined : (theme) => choose({ kind: 'theme', value: theme })} onMoment={playMoment} />
+                  <ReelStage key={reel.id} reel={reel} playing={playing} following={reader.signedIn && followed.has(reel.jurisdictionId ?? '')} position={position} canPrevious={canPrevious} canNext={canNext} onPlay={() => setPlayingIn(playKey)} onAction={act} onSaved={() => setPrompt(null)} onMap={openMap} wide={wide} onTopic={choice?.kind === 'theme' && choice.value === reel.theme ? undefined : (theme) => choose({ kind: 'theme', value: theme })} onMoment={playMoment} />
                 ) : ended ? (
                   <ReelsEnd total={total ?? shown.length} name={label?.name ?? null} onPrevious={() => act('previous')} onClear={clear} />
                 ) : (
@@ -397,6 +417,9 @@ export default function ReelsPage() {
             </>
           )}
         </div>
+        {!searching && (reel || ended) && (
+          <ReelNavRail canPrevious={canPrevious} canNext={canNext} onPrevious={() => act('previous')} onNext={() => act('next')} />
+        )}
         {beside && (reel ? <MeetingPanel reel={reel} onPlay={playNext} /> : <div className="flex-1" />)}
       </main>
       {mapTab && near && !searching && (

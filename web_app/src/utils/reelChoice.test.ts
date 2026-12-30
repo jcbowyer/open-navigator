@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choiceKey, choiceLabel, choiceQuery, clipCount, LIST_START, markWords, placeIn, playAllLabel, readChoice, reelKey } from './reelChoice'
+import { choiceKey, choiceLabel, choiceQuery, clipCount, LIST_START, markWords, placeIn, playAllLabel, readChoice, reelKey, reelWheel, WHEEL_COOLDOWN_MS, WHEEL_MIN_DELTA } from './reelChoice'
 
 const read = (search: string) => readChoice(new URLSearchParams(search))
 
@@ -71,12 +71,21 @@ describe('the words marked', () => {
 describe('the keys (#5589)', () => {
   const on = (tag: string) => ({ closest: (selector: string) => (selector.split(', ').some((s) => s === tag) ? {} : null) })
   const press = (key: string, tag = 'main', held = {}) => reelKey({ key, ctrlKey: false, metaKey: false, altKey: false, target: on(tag), ...held })
-  it('M is the Topic map, Space plays, and the arrows change the clip', () => {
-    expect(['m', 'M', ' ', 'ArrowDown', 'ArrowUp', 'x'].map((k) => press(k))).toEqual(['map', 'map', 'play', 'next', 'previous', null])
+  it('M is the Topic map, Space plays, and arrows or Page Up/Down change the clip', () => {
+    expect(['m', 'M', ' ', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'x'].map((k) => press(k))).toEqual([
+      'map',
+      'map',
+      'play',
+      'next',
+      'previous',
+      'next',
+      'previous',
+      null,
+    ])
   })
   it('does nothing while the reader types in a field', () => {
     for (const field of ['input', 'textarea', 'select', '[contenteditable="true"]']) {
-      for (const key of ['m', ' ', 'ArrowDown']) expect(press(key, field)).toBeNull()
+      for (const key of ['m', ' ', 'ArrowDown', 'PageDown', 'PageUp']) expect(press(key, field)).toBeNull()
     }
   })
   it('leaves Space to a button in focus, and M to the browser’s own shortcuts', () => {
@@ -89,5 +98,46 @@ describe('the keys (#5589)', () => {
   it('opens the map once, however long M is held', () => {
     expect(press('m', 'main', { repeat: true })).toBeNull()
     expect(press('ArrowDown', 'main', { repeat: true })).toBe('next')
+    expect(press('PageDown', 'main', { repeat: true })).toBe('next')
   })
 })
+
+describe('desktop wheel scroll (#5643)', () => {
+  const on = (tag: string) => ({ closest: (selector: string) => (selector.split(', ').some((s) => s === tag) ? {} : null) })
+  const spin = (over: Partial<{ deltaX: number; deltaY: number; deltaMode: number; ctrlKey: boolean; metaKey: boolean; tag: string }> = {}, last = 0, now = 1000) =>
+    reelWheel(
+      {
+        deltaX: over.deltaX ?? 0,
+        deltaY: over.deltaY ?? 60,
+        deltaMode: over.deltaMode ?? 0,
+        ctrlKey: over.ctrlKey ?? false,
+        metaKey: over.metaKey ?? false,
+        target: on(over.tag ?? 'main'),
+      },
+      last,
+      now,
+    )
+
+  it('steps next on scroll down and previous on scroll up, including line-mode wheels', () => {
+    expect(spin({ deltaY: WHEEL_MIN_DELTA })).toBe('next')
+    expect(spin({ deltaY: -WHEEL_MIN_DELTA })).toBe('previous')
+    expect(spin({ deltaY: 1, deltaMode: 1 })).toBe('next')
+    expect(spin({ deltaY: -1, deltaMode: 1 })).toBe('previous')
+  })
+
+  it('absorbs small jitter, horizontal swipes, pinch-zoom, and trackpad inertia within cooldown', () => {
+    expect(spin({ deltaY: WHEEL_MIN_DELTA - 1 })).toBeNull()
+    expect(spin({ deltaX: 80, deltaY: 40 })).toBeNull()
+    expect(spin({ deltaY: 80, ctrlKey: true })).toBeNull()
+    expect(spin({ deltaY: 80, metaKey: true })).toBeNull()
+    expect(spin({ deltaY: 80 }, 1000, 1000 + WHEEL_COOLDOWN_MS - 1)).toBeNull()
+    expect(spin({ deltaY: 80 }, 1000, 1000 + WHEEL_COOLDOWN_MS)).toBe('next')
+  })
+
+  it('leaves scrolling inside MeetingPanel, dialogs, and fields untouched', () => {
+    for (const tag of ['[data-testid="meeting-panel"]', '[data-testid="panel-list"]', '[role="dialog"]', 'input', 'textarea', 'select']) {
+      expect(spin({ deltaY: 100, tag })).toBeNull()
+    }
+  })
+})
+
