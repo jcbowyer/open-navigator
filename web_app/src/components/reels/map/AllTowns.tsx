@@ -54,7 +54,7 @@ function TownList({ towns, onTown, onChoose }: { towns: readonly TownCount[]; on
 const townName = (t: TownCount) => [t.jurisdiction_name, t.state_code].filter(Boolean).join(', ')
 
 /** Clips a page at a time: every town's, or one theme's. */
-function ClipPages({ theme, label, ...row }: RowProps & { theme?: string; label: string }) {
+export function ClipPages({ theme, label, ...row }: RowProps & { theme?: string; label: string }) {
   const q = useInfiniteQuery({
     queryKey: ['reels', 'map-list', theme ?? null],
     queryFn: ({ pageParam }: { pageParam: number }) => fetchReels({ theme, limit: PAGE, offset: pageParam }),

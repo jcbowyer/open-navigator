@@ -110,7 +110,7 @@ export default function TopicMap({ reel, tab, onTab, onClose, onPlay, onChoose, 
   else if (isError) shown = <LoadError className="!text-stone-200" what="this meeting’s clips" onRetry={() => void refetch()} />
   else if (!data) shown = <p className="text-[15px] text-stone-200">There are no clips from this meeting.</p>
   else if (open === 'officials') shown = <OfficialsTab key={meetingId} data={data} town={town} {...row} />
-  else if (open === 'topics') shown = <TopicsTab key={meetingId} data={data} {...row} />
+  else if (open === 'topics') shown = <TopicsTab key={meetingId} data={data} onChoose={onChoose} {...row} />
   else if (open === 'timeline') shown = <TimelineTab data={data} {...row} />
   else shown = <PlacesTab key={meetingId} data={data} town={town} listed={split} {...row} />
 

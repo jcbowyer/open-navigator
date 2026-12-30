@@ -9,9 +9,12 @@ import type { MeetingMap, Moment, ReelsOverview } from '../../../api/reelMap'
 import { reelFromClip } from '../../../utils/reels'
 import { byState, type MapTab } from '../../../utils/reelMap'
 import { NEUTRAL_LINE } from '../../../utils/neutralLine'
+import { buildMindMap } from '../../../utils/topicMindMap'
 import AllTowns from './AllTowns'
 import PlacesTab from './PlacesTab'
 import TopicMap from './TopicMap'
+import TopicMindMap from './TopicMindMap'
+import TopicsTab from './TopicsTab'
 import TownsMap, { townsTitle } from './TownsMap'
 
 vi.mock('../../../api/reels', () => ({ fetchReels: vi.fn() }))
@@ -125,3 +128,61 @@ it('lets the reader press a state with clips, by mouse or keyboard, and no other
   for (const label of ['Has clips', 'None yet']) expect(html(null)).toContain(label)
   expect(html('AL')).toContain('The state listed below')
 })
+
+it('renders the zoomable topic mind map with Play all and cross-meeting fan-out (#5640)', () => {
+  const qc = new QueryClient()
+  qc.setQueryData(['reels', 'meeting-map', 5], data)
+  qc.setQueryData(['reels', 'overview'], {
+    ...overview,
+    themes: [
+      { theme: 'Parks', moments: 700 },
+      { theme: 'Housing', moments: 500 },
+      { theme: 'Traffic Safety', moments: 180 },
+      { theme: 'Affordable Housing', moments: 95 },
+    ],
+  })
+  const html = wrap(<TopicMap reel={reelFromClip(data.moments[0]!)!} tab="topics" onTab={() => {}} onClose={() => {}} onPlay={() => {}} onChoose={() => {}} />, qc)
+  expect(html).toContain('data-testid="topic-mind-map"')
+  expect(html).toContain('data-testid="mindmap-zoom-1"')
+  expect(html).toContain('data-testid="mindmap-zoom-2"')
+  expect(html).toContain('data-testid="mindmap-zoom-3"')
+  expect(html).toContain('data-testid="mindmap-fanout-cta"')
+  expect(html).toContain('Zoom out to related topics in other meetings (+2)')
+  expect(html).toContain('Play all 700')
+  expect(html).toContain('1 in this meeting · 700 across all meetings')
+  expect(html).toContain('Browse all 700 clips on Parks across meetings')
+})
+
+it('draws related and outer rings when zoomed out and falls back when a meeting has no tagged topics (#5640)', () => {
+  const overviewThemes = [
+    { theme: 'Parks', moments: 700 },
+    { theme: 'Housing', moments: 500 },
+    { theme: 'Traffic Safety', moments: 180 },
+    { theme: 'Affordable Housing', moments: 95 },
+    { theme: 'Water and Sewer', moments: 88 },
+    { theme: 'Property Taxes', moments: 210 },
+    { theme: 'Data Centers', moments: 75 },
+    { theme: 'Public Safety', moments: 140 },
+    { theme: 'School Curriculum', moments: 64 },
+  ]
+  const zoom2 = buildMindMap(
+    [{ theme: 'Parks', label: 'Parks', moments: [data.moments[0]!] }],
+    overviewThemes,
+    2,
+    'Parks',
+  )
+  const html2 = wrap(<TopicMindMap layout={zoom2} meetingMoments={1} picked="Parks" onPick={() => {}} onZoom={() => {}} />)
+  expect(html2).toContain('data-zoom="2"')
+  expect(html2).toContain('This meeting + 6 related topics in other meetings')
+  expect(html2).toContain('data-ring="related"')
+  expect(html2).toContain('Other meetings (tap to explore)')
+
+  const qc = new QueryClient()
+  qc.setQueryData(['reels', 'overview'], { ...overview, themes: overviewThemes })
+  const untagged: MeetingMap = { ...data, moments: [m('u1', 10, { theme: null })] }
+  const fallbackHtml = wrap(<TopicsTab data={untagged} onChoose={() => {}} {...row} />, qc)
+  expect(fallbackHtml).toContain('No topics are tagged for this meeting’s clips yet. Showing topics from other meetings instead.')
+  expect(fallbackHtml).toContain('data-zoom="2"')
+})
+
+
