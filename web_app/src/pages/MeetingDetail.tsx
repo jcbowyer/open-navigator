@@ -246,11 +246,11 @@ function MeetingDetailBody() {
                 title="We don’t have the minutes for this meeting yet."
               />
             )}
-            {(!data.has_agenda || !data.has_minutes) && data.jurisdiction_id && (
+            {(!(data.has_agenda && agenda) || !(data.has_minutes && minutes)) && data.jurisdiction_id && (
               <Link
                 to={`${townPath(data.jurisdiction_id, 'meetings')}#documents-heading`}
                 data-testid="meeting-browse-docs"
-                className="font-semibold text-[#1d6b5f] underline underline-offset-2 hover:text-[#155448]"
+                className="inline-flex min-h-[44px] items-center font-semibold text-[#1d6b5f] underline underline-offset-2 hover:text-[#155448] sm:min-h-0"
               >
                 Browse all {townName || 'town'} agendas &amp; minutes →
               </Link>

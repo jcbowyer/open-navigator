@@ -185,4 +185,21 @@ describe('MeetingDetail opens with the record top (#5569)', () => {
     expect(html).toContain('No decisions on record from this meeting')
     expect(html).not.toContain('Decisions at this meeting')
   })
+
+  it('offers a town agendas & minutes archive link whenever agenda or minutes are missing (#5712)', () => {
+    const missing = render(FULL)
+    expect(missing).toContain('data-testid="meeting-browse-docs"')
+    expect(missing).toContain('/jurisdiction/example_0100000/meetings#documents-heading')
+
+    const complete = render({
+      ...FULL,
+      has_agenda: true,
+      has_minutes: true,
+      documents: [
+        { document_type: 'agenda', document_url: 'https://example.gov/agenda.pdf' },
+        { document_type: 'minutes', document_url: 'https://example.gov/minutes.pdf' },
+      ],
+    })
+    expect(complete).not.toContain('data-testid="meeting-browse-docs"')
+  })
 })

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   DocumentTextIcon,
@@ -9,6 +9,7 @@ import {
 } from '@heroicons/react/24/outline'
 import api from '../lib/api'
 import { withSpan } from '../instrumentation'
+import { useScrollToHash } from '../hooks/useScrollToHash'
 import {
   DocumentViewerProvider,
   useDocumentViewer,
@@ -112,7 +113,9 @@ function MeetingRow({
   group: MeetingDocumentGroup
   jurisdictionId: string
 }) {
-  const caption = `${group.body_name ?? 'Meeting'} • ${formatDate(group.doc_date)}`
+  const body = group.body_name || 'Public meeting'
+  const dateText = formatDate(group.doc_date)
+  const caption = [body, dateText].filter(Boolean).join(' • ')
   // Only meetings matched to an AI summary have a detail page to link back to.
   const backHref = group.event_meeting_id
     ? `/meetings/${encodeURIComponent(String(group.event_meeting_id))}`
@@ -120,10 +123,8 @@ function MeetingRow({
   return (
     <div className="flex flex-col gap-3 border-b border-gray-100 px-4 py-3.5 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
-        <p className="font-medium text-gray-900">
-          {group.body_name || 'Public meeting'}
-        </p>
-        <p className="text-sm text-gray-600">{formatDate(group.doc_date)}</p>
+        <p className="font-medium text-gray-900">{body}</p>
+        {dateText && <p className="text-sm text-gray-600">{dateText}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         {group.documents.map((doc, idx) => (
@@ -166,7 +167,7 @@ export function DocumentYears({ years, jurisdictionId }: { years: { year: string
           </summary>
           <div className="border-t border-gray-100">
             {meetings.map((group, idx) => (
-              <MeetingRow key={`${group.doc_date}-${group.body_name ?? idx}`} group={group} jurisdictionId={jurisdictionId} />
+              <MeetingRow key={`${group.doc_date ?? 'undated'}-${group.body_name ?? idx}`} group={group} jurisdictionId={jurisdictionId} />
             ))}
           </div>
         </details>
@@ -177,6 +178,7 @@ export function DocumentYears({ years, jurisdictionId }: { years: { year: string
 
 /** A place's agendas and minutes: newest immediately visible, filterable by type/query, with folded year archive (#4204, #5712). */
 export default function MeetingDocumentsByYear({ jurisdictionId }: { jurisdictionId: string }) {
+  const { hash } = useLocation()
   const [filter, setFilter] = useState<DocTypeFilter>('all')
   const [query, setQuery] = useState('')
   const [showAllMatches, setShowAllMatches] = useState(false)
@@ -199,12 +201,18 @@ export default function MeetingDocumentsByYear({ jurisdictionId }: { jurisdictio
     staleTime: 10 * 60_000,
   })
 
+  // Scroll to #documents-heading on SPA navigation from TownFrontPage / MeetingDetail / DecisionDetail (#5712).
+  useScrollToHash(hash === '#documents-heading' && !isLoading)
+
   const meetings = useMemo(() => data?.meetings ?? [], [data])
   const counts = useMemo(() => countDocumentsByType(meetings), [meetings])
   const filtered = useMemo(() => filterMeetingDocuments(meetings, filter, query), [meetings, filter, query])
   const grouped = useMemo(() => groupMeetingsByYear(filtered), [filtered])
   const isFiltered = filter !== 'all' || query.trim().length > 0
   const visibleNewest = showAllMatches ? filtered : filtered.slice(0, NEWEST_SHOWN)
+  const hasMultipleTypes =
+    (counts.agendas > 0 && counts.minutes > 0) ||
+    ((counts.agendas > 0 || counts.minutes > 0) && counts.agendas + counts.minutes < counts.total)
 
   const pill = (active: boolean) =>
     `inline-flex min-h-[44px] items-center rounded-full border px-3.5 text-sm font-semibold transition-colors ${
@@ -220,11 +228,10 @@ export default function MeetingDocumentsByYear({ jurisdictionId }: { jurisdictio
         <h2 id="documents-heading" className="scroll-mt-6 text-2xl font-bold text-gray-900">
           Agendas and minutes
         </h2>
-        {data && data.document_count > 0 && (
+        {!isLoading && !isError && counts.total > 0 && (
           <p className="mb-4 mt-1 text-sm font-medium text-gray-600">
-            {/* meeting_count counts only meetings with scraped documents, not recordings. Use document_count with honest
-                wording so residents with recordings don't see "0 meetings" (#3558). */}
-            {agendaOrMinutesSummary(data.document_count)}
+            {/* Use filtered counts.total so the subtitle always matches the displayed items and filter pills (#3558, #5103). */}
+            {agendaOrMinutesSummary(counts.total)}
           </p>
         )}
 
@@ -246,48 +253,52 @@ export default function MeetingDocumentsByYear({ jurisdictionId }: { jurisdictio
           <>
             {/* Filter pills + search input */}
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div role="group" aria-label="Filter documents by type" className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  aria-pressed={filter === 'all'}
-                  onClick={() => {
-                    setFilter('all')
-                    setShowAllMatches(false)
-                  }}
-                  data-testid="docs-filter-all"
-                  className={pill(filter === 'all')}
-                >
-                  All ({counts.total.toLocaleString()})
-                </button>
-                {counts.agendas > 0 && (
+              {hasMultipleTypes ? (
+                <div role="group" aria-label="Filter documents by type" className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    aria-pressed={filter === 'agenda'}
+                    aria-pressed={filter === 'all'}
                     onClick={() => {
-                      setFilter('agenda')
+                      setFilter('all')
                       setShowAllMatches(false)
                     }}
-                    data-testid="docs-filter-agenda"
-                    className={pill(filter === 'agenda')}
+                    data-testid="docs-filter-all"
+                    className={pill(filter === 'all')}
                   >
-                    Agendas ({counts.agendas.toLocaleString()})
+                    All ({counts.total.toLocaleString()})
                   </button>
-                )}
-                {counts.minutes > 0 && (
-                  <button
-                    type="button"
-                    aria-pressed={filter === 'minutes'}
-                    onClick={() => {
-                      setFilter('minutes')
-                      setShowAllMatches(false)
-                    }}
-                    data-testid="docs-filter-minutes"
-                    className={pill(filter === 'minutes')}
-                  >
-                    Minutes ({counts.minutes.toLocaleString()})
-                  </button>
-                )}
-              </div>
+                  {counts.agendas > 0 && (
+                    <button
+                      type="button"
+                      aria-pressed={filter === 'agenda'}
+                      onClick={() => {
+                        setFilter('agenda')
+                        setShowAllMatches(false)
+                      }}
+                      data-testid="docs-filter-agenda"
+                      className={pill(filter === 'agenda')}
+                    >
+                      Agendas ({counts.agendas.toLocaleString()})
+                    </button>
+                  )}
+                  {counts.minutes > 0 && (
+                    <button
+                      type="button"
+                      aria-pressed={filter === 'minutes'}
+                      onClick={() => {
+                        setFilter('minutes')
+                        setShowAllMatches(false)
+                      }}
+                      data-testid="docs-filter-minutes"
+                      className={pill(filter === 'minutes')}
+                    >
+                      Minutes ({counts.minutes.toLocaleString()})
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div />
+              )}
               <label className="relative block sm:w-64">
                 <span className="sr-only">Search agendas and minutes</span>
                 <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden="true" />

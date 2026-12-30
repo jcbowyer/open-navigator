@@ -51,10 +51,15 @@ _TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=15.0, pool=10.0)
 _RETRY_ATTEMPTS = 3
 _RETRY_BACKOFF_S = 1.0
 
-# SSRF allow-list: a URL is proxyable only if it is a document we already serve.
+# SSRF allow-list: a URL is proxyable only if it is a document we already serve
+# (scraped meeting agenda/minutes or jurisdiction-level plans/ordinances).
 _URL_KNOWN_SQL = """
     SELECT document_url
     FROM event_meeting_document
+    WHERE document_url = $1
+    UNION ALL
+    SELECT document_url
+    FROM jurisdiction_document
     WHERE document_url = $1
     LIMIT 1
 """

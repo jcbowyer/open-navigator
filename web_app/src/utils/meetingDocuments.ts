@@ -10,7 +10,7 @@ export interface MeetingDocument {
 }
 
 export interface MeetingDocumentGroup {
-  doc_date: string
+  doc_date?: string | null
   body_name: string | null
   event_meeting_id: string | number | null
   documents: MeetingDocument[]
@@ -56,10 +56,16 @@ export function documentTypeLabel(raw: string | null | undefined): string {
   return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : 'Document'
 }
 
-/** Allow only http(s) URLs so malformed or non-web schemes are never linked. */
+/** Allow only well-formed http(s) URLs with a hostname so malformed or non-web schemes are never linked. */
 export function safeDocUrl(url: string | null | undefined): string | null {
   const trimmed = (url ?? '').trim()
-  return /^https?:\/\//i.test(trimmed) ? trimmed : null
+  if (!trimmed) return null
+  try {
+    const parsed = new URL(trimmed)
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.hostname) ? trimmed : null
+  } catch {
+    return null
+  }
 }
 
 /** Derive the 4-digit calendar year from an ISO date string, or "Undated". */

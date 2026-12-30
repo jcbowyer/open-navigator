@@ -117,7 +117,8 @@ has no total, so it shows no number.
 
 **Details** opens a sheet over the card, so the reader keeps their place: the headline, a line saying an AI wrote the
 summary, the decision's sentence, the body with the outcome and vote, the clip's length and start, the words said in it,
-the full meeting from that moment, the decision with its sources, more from the town, **Share**, **Not for me** (skip), and **From this meeting**:
+the full meeting from that moment, the decision with its sources, official agenda and minutes links when on file for the
+meeting (#5712), more from the town, **Share**, **Not for me** (skip), and **From this meeting**:
 the meeting's other moments, each a button that plays it. Escape, Close or a tap outside closes it.
 
 **Said in this clip**, in Details, is the caption lines that start between the clip's start and end, marked "Machine-made
@@ -161,7 +162,7 @@ From 1,024 px wide the card is on the left and one panel is on the right
 - **The list** has the same numbers, with each moment's headline, time and topic. The clip on screen is marked in both, and
   its row has the decision's sentence, marked **Summary**.
 - **Pressing a mark or a row** plays that moment right after the clip on screen, so **Prev** goes back to it.
-- **One clip:** "This is the only clip we have from this meeting." Every panel links to the full meeting and the town.
+- **One clip:** "This is the only clip we have from this meeting." Every panel links to the full meeting, the town, and official agenda or minutes documents when on file (#5712).
 
 The search and the end of a list are about no one meeting, so there the page is one column.
 
@@ -287,7 +288,7 @@ the towns' lists confirm two people in all, in two towns, so without names as he
 | API | What it answers |
 |---|---|
 | `GET /api/reels/overview` | `total` (the same as `GET /api/reels`), `themes` with their number of clips, and `towns` with theirs and their newest meeting |
-| `GET /api/reels/meetings/{event_meeting_id}` | The meeting, its `moments` (each a clip with `theme`, `place` and `officials`: `role`, `name`, null for an office alone, and `heard`, true for a name our list of the town's officials doesn't confirm), the town's `roster` when that list confirms no name, and the town's meetings with clips (300 at most). No clip: 404 |
+| `GET /api/reels/meetings/{event_meeting_id}` | The meeting, its `moments` (each a clip with `theme`, `place` and `officials`: `role`, `name`, null for an office alone, and `heard`, true for a name our list of the town's officials doesn't confirm), the town's `roster` when that list confirms no name, the town's meetings with clips (300 at most), and official agenda/minutes `documents` on file for the meeting (#5712). No clip: 404 |
 
 ### Whose clips
 

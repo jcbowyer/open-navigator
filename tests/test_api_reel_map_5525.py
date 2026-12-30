@@ -56,6 +56,8 @@ class _Conn:
             ("AS moments", "town_meetings"),
         ):
             if word in sql:
+                if key == "documents" and self.answers.get("documents_fail"):
+                    raise RuntimeError("documents table unavailable")
                 return list(self.answers.get(key, []))
         raise AssertionError(f"a query the test does not know: {sql[:80]}")
 
@@ -130,6 +132,23 @@ def test_a_meeting_serves_its_moments_with_theme_and_place(monkeypatch) -> None:
     assert body["town_meetings"] == [{"event_meeting_id": 7, "meeting_date": "2026-12-01", "body_name": "City Council", "moments": 2}]
     assert body["documents"] == [{"document_type": "agenda", "document_url": "https://example.gov/agenda.pdf", "doc_date": "2026-12-01", "body_name": "City Council"}]
     assert all(SAFE in sql for sql, _ in conn.calls if "decision_clip c" in sql)
+
+
+def test_meeting_documents_filter_unsafe_and_tolerate_query_error(monkeypatch) -> None:
+    """#5712, #4997: unsafe document labels are withheld and a documents query failure degrades to []."""
+    unsafe_conn = _Conn(
+        meeting=[_row()],
+        documents=[
+            {"document_type": "agenda", "document_url": " https://example.gov/ok.pdf ", "doc_date": date(2026, 12, 1), "body_name": "City Council"},
+            {"document_type": "minutes", "document_url": "https://example.gov/bad.pdf", "doc_date": date(2026, 12, 1), "body_name": "Watch free porn videos"},
+        ],
+    )
+    body = _get(monkeypatch, unsafe_conn, "meetings/7").json()
+    assert body["documents"] == [{"document_type": "agenda", "document_url": "https://example.gov/ok.pdf", "doc_date": "2026-12-01", "body_name": "City Council"}]
+
+    degraded = _get(monkeypatch, _Conn(meeting=[_row()], documents_fail=True), "meetings/7")
+    assert degraded.status_code == 200
+    assert degraded.json()["documents"] == []
 
 
 @pytest.mark.parametrize(

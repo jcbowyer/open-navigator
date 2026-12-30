@@ -1306,11 +1306,11 @@ function MeetingDocuments({ decision }: { decision: DecisionDetail }) {
           url={d.url}
         />
       ))}
-      {(!hasAgenda || !hasMinutes) && decision.jurisdiction_id && (
+      {(!(hasAgenda && agenda) || !(hasMinutes && minutes)) && decision.jurisdiction_id && (
         <Link
           to={`${townPath(decision.jurisdiction_id, 'meetings')}#documents-heading`}
           data-testid="decision-browse-docs"
-          className="font-semibold text-[#1d6b5f] underline underline-offset-2 hover:text-[#155448]"
+          className="inline-flex min-h-[44px] items-center font-semibold text-[#1d6b5f] underline underline-offset-2 hover:text-[#155448] sm:min-h-0"
         >
           Browse all {decision.jurisdiction_place_name || decision.jurisdiction_name || 'town'} agendas &amp; minutes →
         </Link>

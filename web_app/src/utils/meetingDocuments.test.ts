@@ -53,11 +53,13 @@ describe('meetingDocuments helpers (#5712)', () => {
     expect(documentTypeLabel('')).toBe('Document')
   })
 
-  it('allows only http(s) URLs and rejects unsafe schemes', () => {
+  it('allows only http(s) URLs with valid hosts and rejects unsafe schemes', () => {
     expect(safeDocUrl('https://example.gov/agenda.pdf')).toBe('https://example.gov/agenda.pdf')
     expect(safeDocUrl('http://example.gov/minutes.pdf')).toBe('http://example.gov/minutes.pdf')
     expect(safeDocUrl('javascript:alert(1)')).toBeNull()
     expect(safeDocUrl('data:text/html,hi')).toBeNull()
+    expect(safeDocUrl('https://')).toBeNull()
+    expect(safeDocUrl('http://')).toBeNull()
     expect(safeDocUrl('')).toBeNull()
   })
 
@@ -81,9 +83,10 @@ describe('meetingDocuments helpers (#5712)', () => {
     expect(byMonth.map((g) => g.body_name)).toEqual(['Zoning Board'])
   })
 
-  it('groups newest-first by year and picks top recent valid meetings', () => {
+  it('groups newest-first by year and picks top recent valid meetings including undated rows', () => {
     expect(yearOfDoc('2026-12-15')).toBe('2026')
     expect(yearOfDoc('')).toBe('Undated')
+    expect(yearOfDoc(null)).toBe('Undated')
 
     const years = groupMeetingsByYear(sampleMeetings)
     expect(years.map((y) => [y.year, y.meetings.length])).toEqual([

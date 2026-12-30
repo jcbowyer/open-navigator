@@ -1,4 +1,5 @@
 """Offline tests for /api/document/proxy SSRF, streaming size, and XSS guards."""
+
 from __future__ import annotations
 
 import socket
@@ -9,7 +10,6 @@ import pytest
 from fastapi import FastAPI
 
 from api.routes import documents
-
 
 _REAL_ASYNC_CLIENT = httpx.AsyncClient
 
@@ -80,6 +80,11 @@ def _no_retry_sleep(monkeypatch):
         return None
 
     monkeypatch.setattr(documents.asyncio, "sleep", _fast_sleep)
+
+
+def test_known_url_allow_list_covers_meeting_and_jurisdiction_documents():
+    assert "event_meeting_document" in documents._URL_KNOWN_SQL
+    assert "jurisdiction_document" in documents._URL_KNOWN_SQL
 
 
 @pytest.mark.asyncio

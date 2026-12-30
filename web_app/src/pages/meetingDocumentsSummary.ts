@@ -14,7 +14,9 @@ export function agendaOrMinutesSummary(documentCount: number): string {
   return `${documentCount.toLocaleString()} agendas or minutes on file`
 }
 
-/** A document's own day, spelled out; never shifted by the reader's time zone (#5243). Text that isn't a date is kept. */
-export function formatDate(docDate: string): string {
-  return formatDateOnly(docDate, { year: 'numeric', month: 'long', day: 'numeric' }) ?? docDate
+/** A document's own day, spelled out; never shifted by the reader's time zone (#5243). Empty/null dates return ''. */
+export function formatDate(docDate: string | null | undefined): string {
+  const raw = (docDate ?? '').trim()
+  if (!raw) return ''
+  return formatDateOnly(raw, { year: 'numeric', month: 'long', day: 'numeric' }) ?? raw
 }

@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowTopRightOnSquareIcon, BookOpenIcon } from '@heroicons/react/24/outline'
 import api from '../../lib/api'
+import { withSpan } from '../../instrumentation'
 import { DocumentViewerProvider, useDocumentViewer } from '../DocumentViewerContext'
 import { formatDate } from '../../pages/meetingDocumentsSummary'
 import {
@@ -17,7 +18,8 @@ function ReferenceDocItem({ doc }: { doc: JurisdictionReferenceDocument }) {
   if (!href) return null
   const typeText = documentTypeLabel(doc.document_type)
   const title = (doc.title ?? '').trim() || typeText
-  const meta = [doc.adopted_date ? `Adopted ${formatDate(doc.adopted_date)}` : null, doc.source]
+  const adopted = doc.adopted_date ? formatDate(doc.adopted_date) : ''
+  const meta = [adopted ? `Adopted ${adopted}` : null, doc.source]
     .filter(Boolean)
     .join(' · ')
 
@@ -64,12 +66,17 @@ export default function ReferenceDocuments({
 }) {
   const { data } = useQuery<JurisdictionReferenceDocument[]>({
     queryKey: ['jurisdiction-documents', jurisdictionId],
-    queryFn: async () => {
-      const response = await api.get<JurisdictionReferenceDocument[]>(
-        `/jurisdiction/${encodeURIComponent(jurisdictionId)}/documents`,
-      )
-      return response.data
-    },
+    queryFn: async () =>
+      withSpan(
+        'jurisdiction_documents.load',
+        async () => {
+          const response = await api.get<JurisdictionReferenceDocument[]>(
+            `/jurisdiction/${encodeURIComponent(jurisdictionId)}/documents`,
+          )
+          return response.data
+        },
+        { 'jurisdiction.id': jurisdictionId },
+      ),
     enabled: Boolean(jurisdictionId),
     staleTime: 30 * 60_000,
     retry: 1,

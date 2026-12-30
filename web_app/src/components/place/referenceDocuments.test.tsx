@@ -82,6 +82,55 @@ describe('Reference document displays (#5712)', () => {
     expect(html).toContain('Compare with summary')
   })
 
+  it('keeps subtitle counts aligned with filtered safe documents (#5103), hides single-type pills, and never renders literal null dates', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['meeting-documents', 'parity_1'], {
+      jurisdiction_id: 'parity_1',
+      meeting_count: 1,
+      document_count: 5, // Inflated raw API count including unsafe URLs
+      meetings: [
+        {
+          doc_date: null,
+          body_name: 'City Council',
+          event_meeting_id: null,
+          documents: [
+            { document_type: 'agenda', document_url: 'https://example.gov/only-safe.pdf', source: 'suiteone' },
+            { document_type: 'minutes', document_url: 'javascript:alert(1)', source: 'bad' },
+          ],
+        },
+      ],
+    })
+    const fullHtml = wrap(<MeetingDocumentsByYear jurisdictionId="parity_1" />, qc)
+    expect(fullHtml).toContain('1 agenda or minutes on file')
+    expect(fullHtml).not.toContain('5 agendas or minutes')
+    expect(fullHtml).not.toContain('data-testid="docs-filter-all"')
+    expect(fullHtml).not.toContain('>null<')
+
+    const previewHtml = wrap(<RecentMeetingDocuments jurisdictionId="parity_1" placeName="Parityville" />, qc)
+    expect(previewHtml).toContain('1 agenda or minutes on file for Parityville')
+    expect(previewHtml).not.toContain('5 agendas or minutes')
+    expect(previewHtml).not.toContain('>null<')
+
+    const allUnsafeQc = new QueryClient()
+    allUnsafeQc.setQueryData(['meeting-documents', 'unsafe_only'], {
+      jurisdiction_id: 'unsafe_only',
+      meeting_count: 1,
+      document_count: 2,
+      meetings: [
+        {
+          doc_date: '2026-01-01',
+          body_name: 'City Council',
+          event_meeting_id: null,
+          documents: [{ document_type: 'agenda', document_url: 'javascript:void(0)', source: 'bad' }],
+        },
+      ],
+    })
+    const emptySafeHtml = wrap(<MeetingDocumentsByYear jurisdictionId="unsafe_only" />, allUnsafeQc)
+    expect(emptySafeHtml).toContain('No agendas or minutes on file for this place yet.')
+    expect(emptySafeHtml).not.toContain('2 agendas or minutes')
+    expect(wrap(<RecentMeetingDocuments jurisdictionId="unsafe_only" placeName="Unsafeville" />, allUnsafeQc)).toBe('')
+  })
+
   it('ReferenceDocuments surfaces jurisdiction plans and ordinances and hides when empty', () => {
     const emptyQc = new QueryClient()
     emptyQc.setQueryData(['jurisdiction-documents', 'empty_1'], [])

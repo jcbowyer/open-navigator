@@ -284,4 +284,21 @@ describe('DecisionDetail opens with the record top (#5569)', () => {
     expect(wrong).toContain('Watch the full recording')
     expect(wrong).not.toContain('data-testid="record-words"')
   })
+
+  it('offers a town agendas & minutes archive link whenever agenda or minutes are missing (#5712)', () => {
+    const missing = render(FULL)
+    expect(missing).toContain('data-testid="decision-browse-docs"')
+    expect(missing).toContain('/meetings#documents-heading')
+
+    const complete = render({
+      ...FULL,
+      has_agenda: true,
+      has_minutes: true,
+      documents: [
+        { document_type: 'agenda', url: 'https://example.gov/agenda.pdf' },
+        { document_type: 'minutes', url: 'https://example.gov/minutes.pdf' },
+      ],
+    })
+    expect(complete).not.toContain('data-testid="decision-browse-docs"')
+  })
 })

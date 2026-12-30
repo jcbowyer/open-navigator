@@ -360,14 +360,14 @@ async def reels_meeting(
             documents=[
                 MapDocument(
                     document_type=d["document_type"],
-                    document_url=d["document_url"],
+                    document_url=d["document_url"].strip(),
                     doc_date=_iso(d["doc_date"]),
                     body_name=d["body_name"],
                 )
                 for d in doc_rows
                 if isinstance(d.get("document_url"), str)
                 and d["document_url"].strip().lower().startswith(("http://", "https://"))
-                and not is_unsafe(d.get("body_name"))
+                and not is_unsafe(d.get("body_name"), d.get("document_url"))
             ],
         )
         add_summary(answer.moments)

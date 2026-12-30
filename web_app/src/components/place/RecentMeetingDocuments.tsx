@@ -9,6 +9,7 @@ import { DocumentViewerProvider, useDocumentViewer } from '../DocumentViewerCont
 import { agendaOrMinutesSummary, formatDate } from '../../pages/meetingDocumentsSummary'
 import { townPath } from '../../utils/townPaths'
 import {
+  countDocumentsByType,
   documentTypeLabel,
   pickRecentDocuments,
   safeDocUrl,
@@ -85,8 +86,10 @@ export default function RecentMeetingDocuments({
     retry: 1,
   })
 
-  const recent = pickRecentDocuments(data?.meetings ?? [], PREVIEW_MEETINGS)
-  if (!data || recent.length === 0) return null
+  const meetings = data?.meetings ?? []
+  const counts = countDocumentsByType(meetings)
+  const recent = pickRecentDocuments(meetings, PREVIEW_MEETINGS)
+  if (!data || counts.total === 0 || recent.length === 0) return null
 
   return (
     <DocumentViewerProvider>
@@ -101,7 +104,7 @@ export default function RecentMeetingDocuments({
               Agendas &amp; minutes
             </h2>
             <p className="mt-0.5 text-xs font-medium text-gray-600">
-              {agendaOrMinutesSummary(data.document_count)} for {placeName}
+              {agendaOrMinutesSummary(counts.total)} for {placeName}
             </p>
           </div>
           <Link
@@ -116,18 +119,18 @@ export default function RecentMeetingDocuments({
           {recent.map((group, idx) => {
             const body = group.body_name || 'Public meeting'
             const dateText = formatDate(group.doc_date)
-            const caption = `${body} · ${dateText}`
+            const caption = [body, dateText].filter(Boolean).join(' · ')
             const backHref = group.event_meeting_id
               ? `/meetings/${encodeURIComponent(String(group.event_meeting_id))}`
               : undefined
             return (
               <li
-                key={`${group.doc_date}-${group.body_name ?? idx}`}
+                key={`${group.doc_date ?? 'undated'}-${group.body_name ?? idx}`}
                 className="flex flex-col gap-2 py-3 first:pt-1 last:pb-0"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-gray-900">{body}</p>
-                  <p className="text-xs text-gray-600">{dateText}</p>
+                  {dateText && <p className="text-xs text-gray-600">{dateText}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {group.documents.map((doc, dIdx) => (
